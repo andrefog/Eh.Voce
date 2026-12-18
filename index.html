@@ -1,0 +1,2087 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>É VOCÊ! — Edição Zoeira de Natal</title>
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- PeerJS (WebRTC Zero-Backend) -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <!-- QRCode.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- Canvas Confetti -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+
+  <!-- Google Fonts: Outfit (Display) & Inter (UI) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Outfit:wght@700;800;900&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Outfit', 'sans-serif'],
+          },
+          colors: {
+            christmas: {
+              dark: '#0B0F19',
+              card: '#131A2B',
+              red: '#E11D48',
+              gold: '#F59E0B',
+              green: '#10B981',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background: radial-gradient(circle at 15% 15%, rgba(225, 29, 72, 0.22), transparent 45%),
+                  radial-gradient(circle at 85% 80%, rgba(16, 185, 129, 0.18), transparent 45%),
+                  radial-gradient(circle at 50% 50%, #111827 0%, #070A12 100%);
+      background-attachment: fixed;
+      color: #F8FAFC;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Flocos de neve sutis */
+    .snowflake {
+      position: fixed;
+      top: -10px;
+      color: rgba(255, 255, 255, 0.35);
+      user-select: none;
+      pointer-events: none;
+      z-index: 0;
+      animation: fall linear infinite;
+    }
+    @keyframes fall {
+      0% { transform: translateY(-10vh) translateX(0) rotate(0deg); opacity: 0; }
+      10% { opacity: 0.7; }
+      90% { opacity: 0.5; }
+      100% { transform: translateY(105vh) translateX(30px) rotate(360deg); opacity: 0; }
+    }
+
+    /* Animações suaves */
+    @keyframes popIn {
+      0% { transform: scale(0.85); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 18px rgba(245, 158, 11, 0.35); }
+      50% { box-shadow: 0 0 32px rgba(245, 158, 11, 0.75); }
+    }
+    .joker-active {
+      animation: pulseGlow 1.5s infinite;
+    }
+
+    .glass {
+      background: rgba(19, 26, 43, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    /* Scrollbar discreta */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.5); }
+
+    /* QR Code container branco */
+    #qrcode img, #qrcode canvas {
+      margin: 0 auto;
+      border-radius: 12px;
+    }
+  </style>
+</head>
+<body class="min-h-screen font-sans antialiased selection:bg-rose-500 selection:text-white">
+
+  <!-- Container de Neve -->
+  <div id="snow-container" class="fixed inset-0 pointer-events-none overflow-hidden z-0"></div>
+
+  <!-- Toast / Notificações (Substitui alert) -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Modal Customizado (Substitui confirm) -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="glass rounded-3xl p-6 max-w-md w-full shadow-2xl border border-white/15 animate-pop">
+      <h3 id="confirm-title" class="font-display text-2xl font-bold text-white mb-2">Confirmar</h3>
+      <p id="confirm-message" class="text-slate-300 mb-6 text-base"></p>
+      <div class="flex justify-end gap-3">
+        <button id="confirm-cancel" class="px-5 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-semibold transition">Cancelar</button>
+        <button id="confirm-ok" class="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold transition shadow-lg shadow-rose-600/30">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- APP ROOT -->
+  <!-- ===================================================================== -->
+  <div id="app" class="relative z-10 min-h-screen flex flex-col">
+
+    <!-- ==================== 1. TELA INICIAL (LANDING) ==================== -->
+    <section id="view-landing" class="flex-1 flex flex-col items-center justify-center p-5 text-center">
+      <div class="max-w-3xl w-full animate-pop">
+        <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-rose-500/20 border border-rose-400/30 text-rose-300 text-sm font-bold mb-6 tracking-wide uppercase">
+          <span>🎄</span> Party Game de Natal • Inspirado em That's You!
+        </div>
+
+        <h1 class="font-display text-5xl sm:text-7xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-rose-400 to-emerald-300 drop-shadow-lg mb-4">
+          É VOCÊ!
+        </h1>
+        <p class="font-display text-xl sm:text-2xl font-bold text-amber-300/90 mb-3">
+          Edição Zoeira de Natal 🎅🔥
+        </p>
+        <p class="text-slate-300 text-base sm:text-lg max-w-xl mx-auto mb-10">
+          Conecte a TV ou computador na sala e use os celulares como controle. Sem cadastro, sem servidor e sem censura corporativa!
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl mx-auto mb-6">
+          <button onclick="HostEngine.initHost()" class="group relative overflow-hidden rounded-3xl p-6 bg-gradient-to-br from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 text-white shadow-xl shadow-rose-900/40 transition transform hover:-translate-y-1 active:scale-95 text-left border border-rose-400/30">
+            <div class="text-4xl mb-3">📺</div>
+            <div class="font-display text-2xl font-extrabold mb-1">Criar Sala (TV / Host)</div>
+            <div class="text-rose-100/80 text-sm">Abra na TV ou notebook para gerar o QR Code e comandar a festa.</div>
+          </button>
+
+          <button onclick="ClientUI.showJoinScreen()" class="group relative overflow-hidden rounded-3xl p-6 bg-gradient-to-br from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white shadow-xl shadow-emerald-900/40 transition transform hover:-translate-y-1 active:scale-95 text-left border border-emerald-400/30">
+            <div class="text-4xl mb-3">📱</div>
+            <div class="font-display text-2xl font-extrabold mb-1">Entrar na Sala</div>
+            <div class="text-emerald-100/80 text-sm">Use seu celular para votar, enviar confissões e jogar Cartas Coringa.</div>
+          </button>
+        </div>
+
+        <button onclick="QuestionEditor.open()" class="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl glass hover:bg-white/10 text-amber-300 font-bold transition shadow-lg">
+          <span>✏️</span> Editar Perguntas & Zoeiras
+        </button>
+
+        <div class="mt-10 flex items-center justify-center gap-4 text-xs text-slate-400">
+          <button onclick="toggleSnow()" id="btn-snow-toggle" class="hover:text-white transition underline underline-offset-4">❄️ Neve: Ligada</button>
+          <span>•</span>
+          <span>100% WebRTC Peer-to-Peer</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. TELA DO HOST (TV) ==================== -->
+    <section id="view-host" class="hidden flex-1 flex flex-col">
+      <!-- Header do Host -->
+      <header class="glass border-b border-white/10 px-4 sm:px-8 py-3 flex items-center justify-between gap-4 sticky top-0 z-30">
+        <div class="flex items-center gap-3">
+          <span class="text-2xl">🎄</span>
+          <div>
+            <div class="font-display font-black text-lg sm:text-xl leading-none bg-gradient-to-r from-amber-300 to-rose-400 bg-clip-text text-transparent">É VOCÊ!</div>
+            <div class="text-xs text-slate-400">Sala: <span id="host-header-code" class="font-mono font-bold text-amber-300 text-sm tracking-widest">----</span></div>
+          </div>
+        </div>
+
+        <div id="host-header-status" class="hidden sm:flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/5 border border-white/10 text-sm font-semibold text-slate-200">
+          Aguardando jogadores...
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button onclick="AudioEngine.toggleMute()" id="btn-mute" title="Som" class="p-2.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-lg transition">🔊</button>
+          <button onclick="QuestionEditor.open()" title="Editar Perguntas" class="p-2.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-lg transition">✏️</button>
+          <button onclick="HostEngine.confirmExit()" title="Sair da Sala" class="px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/40 border border-rose-500/30 text-rose-200 text-sm font-bold transition">Sair</button>
+        </div>
+      </header>
+
+      <!-- Conteúdo Principal do Host -->
+      <main id="host-main" class="flex-1 flex flex-col items-center justify-center p-4 sm:p-8 max-w-7xl w-full mx-auto">
+        <!-- Injetado dinamicamente pelo HostEngine -->
+      </main>
+    </section>
+
+    <!-- ==================== 3. TELA DO CLIENTE (CELULAR) ==================== -->
+    <section id="view-client" class="hidden flex-1 flex flex-col max-w-lg w-full mx-auto p-4">
+      <!-- Header do Cliente -->
+      <header class="glass rounded-2xl px-4 py-3 mb-4 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <span id="client-my-avatar" class="text-2xl">🎅</span>
+          <div>
+            <div id="client-my-name" class="font-bold text-white leading-tight">Jogador</div>
+            <div class="text-xs text-slate-400">Sala <span id="client-room-badge" class="font-mono text-amber-300 font-bold">----</span></div>
+          </div>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="text-right">
+            <div class="text-xs text-slate-400">Pontos</div>
+            <div id="client-my-score" class="font-display font-extrabold text-amber-300 text-lg leading-none">0</div>
+          </div>
+          <div class="px-2.5 py-1 rounded-xl bg-amber-500/20 border border-amber-400/30 text-amber-300 text-xs font-bold flex items-center gap-1" title="Cartas Coringa 2x">
+            <span>🃏</span><span id="client-my-jokers">2</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- Área Dinâmica do Controle -->
+      <main id="client-main" class="flex-1 flex flex-col justify-center">
+        <!-- Injetado dinamicamente pelo ClientUI -->
+      </main>
+    </section>
+
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: EDITOR DE PERGUNTAS & ZOEIRAS -->
+  <!-- ===================================================================== -->
+  <div id="editor-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-md p-3 sm:p-6">
+    <div class="glass rounded-3xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl border border-white/15 animate-pop overflow-hidden">
+      <!-- Topo -->
+      <div class="p-5 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="font-display text-2xl font-black text-white">✏️ Editor de Perguntas & Zoeiras</h2>
+          <p class="text-xs sm:text-sm text-slate-400">Personalize, adicione piadas internas da família ou importe/exporte seu JSON.</p>
+        </div>
+        <button onclick="QuestionEditor.close()" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold transition">Fechar ✕</button>
+      </div>
+
+      <!-- Abas + Ações JSON -->
+      <div class="px-5 pt-4 pb-2 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex gap-2 overflow-x-auto pb-1">
+          <button onclick="QuestionEditor.setTab('who')" id="tab-who" class="px-4 py-2 rounded-xl font-bold text-sm transition">🎯 Quem na Sala?</button>
+          <button onclick="QuestionEditor.setTab('poll')" id="tab-poll" class="px-4 py-2 rounded-xl font-bold text-sm transition">⚡ Polêmica</button>
+          <button onclick="QuestionEditor.setTab('confession')" id="tab-confession" class="px-4 py-2 rounded-xl font-bold text-sm transition">🤫 Confissões</button>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="QuestionEditor.exportJSON()" class="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/40 border border-emerald-500/30 text-emerald-300 text-xs font-bold transition">⬇️ Exportar JSON</button>
+          <label class="px-3 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/40 border border-sky-500/30 text-sky-300 text-xs font-bold transition cursor-pointer">
+            ⬆️ Importar JSON
+            <input type="file" id="import-json-input" accept=".json" class="hidden" onchange="QuestionEditor.importJSON(event)" />
+          </label>
+          <button onclick="QuestionEditor.resetDefault()" class="px-3 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/40 border border-rose-500/30 text-rose-300 text-xs font-bold transition">🔄 Restaurar Padrão</button>
+        </div>
+      </div>
+
+      <!-- Formulário para Adicionar Nova -->
+      <div id="editor-add-form" class="p-4 bg-white/5 border-b border-white/10">
+        <!-- Preenchido dinamicamente conforme a aba -->
+      </div>
+
+      <!-- Lista de Perguntas -->
+      <div id="editor-list" class="flex-1 overflow-y-auto p-5 space-y-2.5">
+        <!-- Preenchido dinamicamente -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT: CONFIG, AUDIO, REDE, HOST ENGINE, CLIENT UI, EDITOR -->
+  <!-- ===================================================================== -->
+  <script>
+    /* =========================================================================
+       1. CONFIGURAÇÕES GLOBAIS & BANCO DE PERGUNTAS PADRÃO
+       ========================================================================= */
+    const PEER_PREFIX = 'evoce-natal-2026-';
+    const STORAGE_QUESTIONS_KEY = 'evoce_natal_questions_v1';
+    const SESSION_PLAYER_KEY = 'evoce_natal_session_v1';
+
+    const AVATARS = ['🎅', '🤶', '😈', '🤡', '🍺', '🦌', '👽', '🦊', '💩', '👑', '🔥', '🦄', '🦖', '🌶️', '🥂', '🕵️'];
+
+    const BOT_PROFILES = [
+      { name: 'Tio do Pavê', avatar: '🎅' },
+      { name: 'Prima Sincera', avatar: '😈' },
+      { name: 'Cunhado Folgado', avatar: '🍺' },
+      { name: 'Vó Radical', avatar: '🤶' }
+    ];
+
+    const BOT_CONFESSIONS = [
+      'Já fingi que estava dormindo na ceia só para não ajudar a lavar a louça.',
+      'Já dei um presente de amigo secreto que na verdade eu tinha ganhado no ano passado.',
+      'Uma vez mandei print da conversa para a própria pessoa de quem eu estava falando mal.',
+      'Já fiz xixi na piscina de um amigo e saí nadando como se nada tivesse acontecido.',
+      'Já inventei que estava com virose para faltar no trabalho e ir pra praia.',
+      'Já comi escondido o último pedaço de pavê e botei a culpa nas crianças.'
+    ];
+
+    const DEFAULT_QUESTIONS = {
+      who: [
+        { id: 'w1', text: 'Quem da sala tem mais chances de ser preso(a) no próximo ano?', level: 'zoeira', active: true },
+        { id: 'w2', text: 'Quem vai dar PT primeiro na ceia de Natal ou no Réveillon?', level: 'zoeira', active: true },
+        { id: 'w3', text: 'Quem tem o histórico do navegador mais suspeito da sala?', level: 'zoeira', active: true },
+        { id: 'w4', text: 'Quem manda áudio de 7 minutos no WhatsApp que ninguém tem coragem de ouvir?', level: 'leve', active: true },
+        { id: 'w5', text: 'Quem finge melhor que amou o presente horrível do Amigo Secreto?', level: 'leve', active: true },
+        { id: 'w6', text: 'Quem desaparece misteriosamente na exata hora de lavar a louça?', level: 'leve', active: true },
+        { id: 'w7', text: 'Quem tem mais chance de mandar mensagem pro(a) ex depois de três taças?', level: 'zoeira', active: true },
+        { id: 'w8', text: 'Quem cairia mais fácil no golpe do "Oi mãe, troquei de número, faz um Pix"?', level: 'leve', active: true },
+        { id: 'w9', text: 'Quem passaria a noite inteira falando besteira e depois diria "nem bebi tanto"?', level: 'zoeira', active: true },
+        { id: 'w10', text: 'Quem sobreviveria MENOS de 24 horas num apocalipse zumbi?', level: 'leve', active: true },
+        { id: 'w11', text: 'Quem tem cara de santo(a), mas é o(a) mais fofoqueiro(a) da família?', level: 'zoeira', active: true },
+        { id: 'w12', text: 'Quem gastaria o 13º salário inteiro em uma única besteira na internet?', level: 'leve', active: true },
+        { id: 'w13', text: 'Quem provavelmente já stalkeou alguém usando conta fake?', level: 'zoeira', active: true },
+        { id: 'w14', text: 'Quem faria um barraco épico na fila do supermercado por causa de R$ 2,00?', level: 'leve', active: true },
+        { id: 'w15', text: 'Quem tem mais chances de soltar um duplo sentido sem querer na frente das crianças?', level: 'zoeira', active: true },
+        { id: 'w16', text: 'Quem já chegou atrasado(a) até para um evento na própria casa?', level: 'leve', active: true }
+      ],
+      poll: [
+        { id: 'p1', text: 'Uva passa no arroz de Natal:', optA: 'Amo / Tradição! 🍇', optB: 'Crime inafiançável! 🚫', level: 'leve', active: true },
+        { id: 'p2', text: 'Pizza com abacaxi:', optA: 'Delícia agridoce 🍍', optB: 'Pecado mortal 🔥', level: 'leve', active: true },
+        { id: 'p3', text: 'Você já fingiu dor de cabeça ou mal-estar para escapar de um compromisso?', optA: 'Sim, várias vezes 😇', optB: 'Nunca, sou sincero(a) 🤥', level: 'zoeira', active: true },
+        { id: 'p4', text: 'Já deu aquela "olhadinha básica" no celular do(a) parceiro(a) sem ele(a) ver?', optA: 'Quem nunca? 👀', optB: 'Jamais, confio 100% 👼', level: 'zoeira', active: true },
+        { id: 'p5', text: 'Dormir de meia no frio:', optA: 'Conforto supremo 🧦', optB: 'Agonia pura 🦶', level: 'leve', active: true },
+        { id: 'p6', text: 'Já mandou mensagem falando mal de alguém... no grupo errado?', optA: 'Sim, quase morri 💀', optB: 'Ainda não, graças a Deus 🙏', level: 'zoeira', active: true },
+        { id: 'p7', text: 'Tomar banho com a porta do banheiro aberta quando mora acompanhado(a):', optA: 'Normal, intimidade 🚿', optB: 'Sem chance, privacidade! 🔒', level: 'zoeira', active: true },
+        { id: 'p8', text: 'Você prefere ganhar:', optA: 'Um Pix sem graça 💸', optB: 'Presente surpresa 🎁', level: 'leve', active: true },
+        { id: 'p9', text: 'Já repassou um presente que ganhou para outra pessoa?', optA: 'Economia circular ♻️', optB: 'Nunca fiz isso! 😱', level: 'leve', active: true },
+        { id: 'p10', text: 'Pão com manteiga: o lado certo é...', optA: 'Manteiga pra cima 🧈', optB: 'Tanto faz, vai pro estômago 😋', level: 'leve', active: true },
+        { id: 'p11', text: 'Já mentiu no currículo ou numa entrevista de emprego?', optA: 'Inglês "intermediário" 😅', optB: '100% honesto(a) 📄', level: 'zoeira', active: true },
+        { id: 'p12', text: 'Você toparia passar 1 mês sem celular por R$ 5.000?', optA: 'Cadê o dinheiro? 💰', optB: 'Nem pensar, surto! 📱', level: 'leve', active: true }
+      ],
+      confession: [
+        { id: 'c1', text: 'Conte algo inusitado ou vergonhoso que já te aconteceu (ex: "Já fiz xixi nas calças adulto").', level: 'zoeira', active: true },
+        { id: 'c2', text: 'Qual foi a maior mentira que você já contou para escapar de um rolê ou do trabalho?', level: 'zoeira', active: true },
+        { id: 'c3', text: 'Qual foi o pior presente que você já ganhou e teve que fingir que amou?', level: 'leve', active: true },
+        { id: 'c4', text: 'Conte uma mania estranha ou nojenta que você faz quando acha que ninguém está vendo.', level: 'zoeira', active: true },
+        { id: 'c5', text: 'Qual foi o maior mico que você já pagou em público?', level: 'leve', active: true },
+        { id: 'c6', text: 'Confesse um segredo leve que quase ninguém nesta sala sabe sobre você.', level: 'zoeira', active: true }
+      ]
+    };
+
+    function loadQuestions() {
+      try {
+        const saved = localStorage.getItem(STORAGE_QUESTIONS_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed.who && parsed.poll && parsed.confession) return parsed;
+        }
+      } catch (e) { console.error('Erro ao carregar perguntas:', e); }
+      return JSON.parse(JSON.stringify(DEFAULT_QUESTIONS));
+    }
+
+    function saveQuestions(db) {
+      try {
+        localStorage.setItem(STORAGE_QUESTIONS_KEY, JSON.stringify(db));
+      } catch (e) { console.error('Erro ao salvar perguntas:', e); }
+    }
+
+    let QUESTIONS_DB = loadQuestions();
+
+    /* =========================================================================
+       2. UTILITÁRIOS DE UI (TOAST, CONFIRM MODAL, NEVE, ESCAPE HTML)
+       ========================================================================= */
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        info: 'bg-slate-800/95 border-slate-600 text-white',
+        success: 'bg-emerald-900/95 border-emerald-500/60 text-emerald-100',
+        error: 'bg-rose-900/95 border-rose-500/60 text-rose-100',
+        warn: 'bg-amber-900/95 border-amber-500/60 text-amber-100'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-xl text-sm font-semibold animate-pop ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-10px)';
+        el.style.transition = 'all 0.3s ease';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    function showConfirm(title, message, onConfirm) {
+      const modal = document.getElementById('confirm-modal');
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      const cleanup = () => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      };
+
+      document.getElementById('confirm-cancel').onclick = cleanup;
+      document.getElementById('confirm-ok').onclick = () => {
+        cleanup();
+        onConfirm();
+      };
+    }
+
+    function switchView(viewId) {
+      ['view-landing', 'view-host', 'view-client'].forEach(id => {
+        document.getElementById(id).classList.add('hidden');
+      });
+      document.getElementById(viewId).classList.remove('hidden');
+    }
+
+    // Neve opcional
+    let snowEnabled = true;
+    function initSnow() {
+      const container = document.getElementById('snow-container');
+      container.innerHTML = '';
+      if (!snowEnabled) return;
+      for (let i = 0; i < 24; i++) {
+        const flake = document.createElement('div');
+        flake.className = 'snowflake';
+        flake.textContent = ['❄', '❅', '•'][i % 3];
+        flake.style.left = Math.random() * 100 + 'vw';
+        flake.style.fontSize = (8 + Math.random() * 12) + 'px';
+        flake.style.animationDuration = (8 + Math.random() * 12) + 's';
+        flake.style.animationDelay = (-Math.random() * 15) + 's';
+        container.appendChild(flake);
+      }
+    }
+
+    function toggleSnow() {
+      snowEnabled = !snowEnabled;
+      const btn = document.getElementById('btn-snow-toggle');
+      if (btn) btn.textContent = snowEnabled ? '❄️ Neve: Ligada' : '❄️ Neve: Desligada';
+      initSnow();
+    }
+
+    /* =========================================================================
+       3. AUDIO ENGINE (100% WEB AUDIO API)
+       ========================================================================= */
+    const AudioEngine = {
+      ctx: null,
+      muted: false,
+      ensureCtx() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      },
+      toggleMute() {
+        this.muted = !this.muted;
+        const btn = document.getElementById('btn-mute');
+        if (btn) btn.textContent = this.muted ? '🔇' : '🔊';
+      },
+      playTone(freq, duration, type = 'sine', volume = 0.15, delay = 0) {
+        if (this.muted) return;
+        try {
+          this.ensureCtx();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(volume, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        } catch (e) {}
+      },
+      playJoin() {
+        this.playTone(523.25, 0.12, 'triangle', 0.16, 0);
+        this.playTone(659.25, 0.18, 'triangle', 0.16, 0.08);
+      },
+      playVote() {
+        this.playTone(740, 0.09, 'sine', 0.12, 0);
+      },
+      playTick() {
+        this.playTone(880, 0.07, 'square', 0.07, 0);
+      },
+      playReveal() {
+        this.playTone(392.00, 0.14, 'triangle', 0.18, 0);
+        this.playTone(523.25, 0.14, 'triangle', 0.18, 0.11);
+        this.playTone(659.25, 0.14, 'triangle', 0.18, 0.22);
+        this.playTone(783.99, 0.45, 'triangle', 0.22, 0.33);
+      },
+      playWin() {
+        const notes = [523.25, 659.25, 783.99, 1046.50];
+        notes.forEach((n, idx) => this.playTone(n, 0.3, 'triangle', 0.18, idx * 0.12));
+        this.playTone(1046.50, 0.7, 'sine', 0.2, 0.5);
+      }
+    };
+
+    /* =========================================================================
+       4. EDITOR DE PERGUNTAS & ZOEIRAS
+       ========================================================================= */
+    const QuestionEditor = {
+      currentTab: 'who',
+      open() {
+        document.getElementById('editor-modal').classList.remove('hidden');
+        document.getElementById('editor-modal').classList.add('flex');
+        this.setTab(this.currentTab);
+      },
+      close() {
+        document.getElementById('editor-modal').classList.add('hidden');
+        document.getElementById('editor-modal').classList.remove('flex');
+      },
+      setTab(tab) {
+        this.currentTab = tab;
+        ['who', 'poll', 'confession'].forEach(t => {
+          const btn = document.getElementById('tab-' + t);
+          if (t === tab) {
+            btn.className = 'px-4 py-2 rounded-xl font-bold text-sm transition bg-rose-600 text-white shadow-lg shadow-rose-600/30';
+          } else {
+            btn.className = 'px-4 py-2 rounded-xl font-bold text-sm transition bg-white/5 text-slate-300 hover:bg-white/10';
+          }
+        });
+        this.renderAddForm();
+        this.renderList();
+      },
+      renderAddForm() {
+        const form = document.getElementById('editor-add-form');
+        if (this.currentTab === 'poll') {
+          form.innerHTML = `
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <input id="new-q-text" type="text" placeholder="Pergunta polêmica (ex: Pizza com abacaxi?)" class="sm:col-span-5 px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-white/15 text-white text-sm focus:outline-none focus:border-amber-400" />
+              <input id="new-q-opta" type="text" placeholder="Opção A (ex: Amo!)" class="sm:col-span-2 px-3 py-2.5 rounded-xl bg-slate-900/90 border border-white/15 text-white text-sm focus:outline-none focus:border-amber-400" />
+              <input id="new-q-optb" type="text" placeholder="Opção B (ex: Odeio!)" class="sm:col-span-2 px-3 py-2.5 rounded-xl bg-slate-900/90 border border-white/15 text-white text-sm focus:outline-none focus:border-amber-400" />
+              <select id="new-q-level" class="sm:col-span-2 px-3 py-2.5 rounded-xl bg-slate-900/90 border border-white/15 text-white text-sm">
+                <option value="zoeira">🔥 Zoeira</option>
+                <option value="leve">🎄 Leve</option>
+              </select>
+              <button onclick="QuestionEditor.add()" class="sm:col-span-1 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition">+</button>
+            </div>
+          `;
+        } else {
+          const placeholder = this.currentTab === 'who'
+            ? 'Nova pergunta "Quem na sala..." (ex: Quem vai dormir na ceia?)'
+            : 'Novo tema de Confissão Secreta (ex: Qual foi sua pior compra?)';
+          form.innerHTML = `
+            <div class="flex flex-col sm:flex-row gap-2.5">
+              <input id="new-q-text" type="text" placeholder="${placeholder}" class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-white/15 text-white text-sm focus:outline-none focus:border-amber-400" />
+              <select id="new-q-level" class="px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-white/15 text-white text-sm">
+                <option value="zoeira">🔥 Zoeira</option>
+                <option value="leve">🎄 Leve</option>
+              </select>
+              <button onclick="QuestionEditor.add()" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition">Adicionar +</button>
+            </div>
+          `;
+        }
+      },
+      renderList() {
+        const listEl = document.getElementById('editor-list');
+        const items = QUESTIONS_DB[this.currentTab] || [];
+        if (!items.length) {
+          listEl.innerHTML = `<p class="text-center text-slate-400 py-8">Nenhuma pergunta cadastrada nesta aba.</p>`;
+          return;
+        }
+        listEl.innerHTML = items.map((item, idx) => `
+          <div class="flex items-start sm:items-center justify-between gap-3 p-3.5 rounded-2xl border ${item.active ? 'bg-slate-800/70 border-white/10' : 'bg-slate-900/40 border-white/5 opacity-55'}">
+            <div class="flex items-start gap-3 flex-1 min-w-0">
+              <input type="checkbox" ${item.active ? 'checked' : ''} onchange="QuestionEditor.toggleActive(${idx})" class="mt-1 w-4 h-4 accent-emerald-500 cursor-pointer" />
+              <div class="min-w-0 flex-1">
+                <div class="text-sm sm:text-base font-semibold text-white break-words">${escapeHtml(item.text)}</div>
+                ${this.currentTab === 'poll' ? `
+                  <div class="flex flex-wrap gap-2 mt-1 text-xs">
+                    <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300">A: ${escapeHtml(item.optA)}</span>
+                    <span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300">B: ${escapeHtml(item.optB)}</span>
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button onclick="QuestionEditor.toggleLevel(${idx})" class="px-2.5 py-1 rounded-lg text-xs font-bold ${item.level === 'zoeira' ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'}">
+                ${item.level === 'zoeira' ? '🔥 Zoeira' : '🎄 Leve'}
+              </button>
+              <button onclick="QuestionEditor.remove(${idx})" class="p-1.5 rounded-lg bg-white/5 hover:bg-rose-600/40 text-slate-300 hover:text-white transition" title="Excluir">🗑️</button>
+            </div>
+          </div>
+        `).join('');
+      },
+      add() {
+        const text = (document.getElementById('new-q-text')?.value || '').trim();
+        const level = document.getElementById('new-q-level')?.value || 'zoeira';
+        if (!text) return showToast('Digite o texto da pergunta!', 'warn');
+
+        const newItem = {
+          id: 'custom_' + Date.now(),
+          text,
+          level,
+          active: true
+        };
+        if (this.currentTab === 'poll') {
+          const optA = (document.getElementById('new-q-opta')?.value || '').trim() || 'Sim 👍';
+          const optB = (document.getElementById('new-q-optb')?.value || '').trim() || 'Não 👎';
+          newItem.optA = optA;
+          newItem.optB = optB;
+        }
+        QUESTIONS_DB[this.currentTab].unshift(newItem);
+        saveQuestions(QUESTIONS_DB);
+        this.renderAddForm();
+        this.renderList();
+        showToast('Pergunta adicionada!', 'success');
+      },
+      toggleActive(idx) {
+        QUESTIONS_DB[this.currentTab][idx].active = !QUESTIONS_DB[this.currentTab][idx].active;
+        saveQuestions(QUESTIONS_DB);
+        this.renderList();
+      },
+      toggleLevel(idx) {
+        const cur = QUESTIONS_DB[this.currentTab][idx].level;
+        QUESTIONS_DB[this.currentTab][idx].level = cur === 'zoeira' ? 'leve' : 'zoeira';
+        saveQuestions(QUESTIONS_DB);
+        this.renderList();
+      },
+      remove(idx) {
+        QUESTIONS_DB[this.currentTab].splice(idx, 1);
+        saveQuestions(QUESTIONS_DB);
+        this.renderList();
+        showToast('Pergunta removida.', 'info');
+      },
+      exportJSON() {
+        const blob = new Blob([JSON.stringify(QUESTIONS_DB, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'evoce-natal-perguntas.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('JSON exportado com sucesso!', 'success');
+      },
+      importJSON(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          try {
+            const parsed = JSON.parse(e.target.result);
+            if (!parsed.who || !parsed.poll || !parsed.confession) {
+              throw new Error('Formato inválido');
+            }
+            QUESTIONS_DB = parsed;
+            saveQuestions(QUESTIONS_DB);
+            this.renderList();
+            showToast('Perguntas importadas com sucesso!', 'success');
+          } catch (err) {
+            showToast('Arquivo JSON inválido!', 'error');
+          }
+        };
+        reader.readAsText(file);
+        event.target.value = '';
+      },
+      resetDefault() {
+        showConfirm('Restaurar Padrão?', 'Isso vai substituir suas perguntas personalizadas pelas originais do jogo.', () => {
+          QUESTIONS_DB = JSON.parse(JSON.stringify(DEFAULT_QUESTIONS));
+          saveQuestions(QUESTIONS_DB);
+          this.renderList();
+          showToast('Banco padrão restaurado!', 'success');
+        });
+      }
+    };
+
+    /* =========================================================================
+       5. HOST GAME ENGINE (TV / COMPUTADOR)
+       ========================================================================= */
+    const HostEngine = {
+      peer: null,
+      roomCode: '',
+      connections: {}, // playerId -> DataConnection
+      players: {},     // playerId -> { id, name, avatar, score, jokers, isBot, connected, stats }
+      config: {
+        totalRounds: 9,
+        timePerQuestion: 20,
+        humorFilter: 'all', // 'all' | 'zoeira' | 'leve'
+        modes: { who: true, poll: true, confession: true }
+      },
+      state: {
+        phase: 'LOBBY', // LOBBY | ROUND_WHO | REVEAL_WHO | ROUND_POLL | REVEAL_POLL | CONFESSION_COLLECT | CONFESSION_VOTE | REVEAL_CONFESSION | SCOREBOARD | PODIUM
+        roundNumber: 0,
+        roundQueue: [],
+        currentItem: null,
+        timer: 0,
+        timerInterval: null,
+        votes: {},       // playerId -> { targetId / choice, usedJoker }
+        confessions: [], // [{ authorId, text }]
+        confessionIdx: 0,
+        lastRoundDelta: {} // playerId -> pontos ganhos na rodada
+      },
+
+      generateRoomCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let code = '';
+        for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+        return code;
+      },
+
+      initHost() {
+        AudioEngine.ensureCtx();
+        switchView('view-host');
+        this.roomCode = this.generateRoomCode();
+        document.getElementById('host-header-code').textContent = this.roomCode;
+        this.players = {};
+        this.connections = {};
+        this.state.phase = 'LOBBY';
+
+        this.renderHostLoading('Conectando à rede WebRTC...');
+
+        if (this.peer) {
+          try { this.peer.destroy(); } catch (e) {}
+        }
+
+        this.peer = new Peer(PEER_PREFIX + this.roomCode, { debug: 1 });
+
+        this.peer.on('open', () => {
+          showToast('Sala criada! Aponte a câmera para o QR Code.', 'success');
+          this.renderLobby();
+        });
+
+        this.peer.on('connection', (conn) => {
+          conn.on('data', (data) => this.handleClientMessage(conn, data));
+          conn.on('close', () => this.handleClientDisconnect(conn));
+        });
+
+        this.peer.on('error', (err) => {
+          console.error('Peer Host Error:', err);
+          if (err.type === 'unavailable-id') {
+            this.roomCode = this.generateRoomCode();
+            this.initHost();
+          } else {
+            showToast('Erro de conexão WebRTC. Verifique sua internet.', 'error');
+          }
+        });
+      },
+
+      renderHostLoading(msg) {
+        document.getElementById('host-main').innerHTML = `
+          <div class="text-center animate-pop">
+            <div class="text-5xl mb-4 animate-bounce">🎄</div>
+            <div class="font-display text-2xl font-bold text-white">${escapeHtml(msg)}</div>
+          </div>
+        `;
+      },
+
+      confirmExit() {
+        showConfirm('Encerrar Sala?', 'Todos os jogadores conectados serão desconectados.', () => {
+          clearInterval(this.state.timerInterval);
+          if (this.peer) { try { this.peer.destroy(); } catch (e) {} }
+          switchView('view-landing');
+        });
+      },
+
+      /* --- Gerenciamento de Conexões e Mensagens --- */
+      handleClientMessage(conn, msg) {
+        if (!msg || !msg.type) return;
+
+        if (msg.type === 'JOIN') {
+          const { playerId, name, avatar } = msg;
+          const cleanName = (name || 'Jogador').trim().slice(0, 16);
+          const existing = this.players[playerId];
+
+          if (existing) {
+            // Reconexão!
+            existing.connected = true;
+            existing.name = cleanName || existing.name;
+            existing.avatar = avatar || existing.avatar;
+            this.connections[playerId] = conn;
+            showToast(`${existing.avatar} ${existing.name} reconectou!`, 'info');
+          } else {
+            // Novo jogador
+            this.players[playerId] = {
+              id: playerId,
+              name: cleanName,
+              avatar: avatar || '🎅',
+              score: 0,
+              jokers: 2,
+              isBot: false,
+              connected: true,
+              stats: { timesTargeted: 0, timesFooled: 0, correctMajority: 0 }
+            };
+            this.connections[playerId] = conn;
+            AudioEngine.playJoin();
+            showToast(`${avatar} ${cleanName} entrou na sala!`, 'success');
+          }
+
+          this.sendStateToPlayer(playerId);
+          if (this.state.phase === 'LOBBY') {
+            this.renderLobbyPlayers();
+          }
+          return;
+        }
+
+        const pid = msg.playerId;
+        if (!this.players[pid]) return;
+
+        if (msg.type === 'VOTE') {
+          this.registerVote(pid, msg.choice, !!msg.useJoker);
+        } else if (msg.type === 'CONFESSION_SUBMIT') {
+          this.registerConfession(pid, msg.text);
+        }
+      },
+
+      handleClientDisconnect(conn) {
+        const pid = Object.keys(this.connections).find(k => this.connections[k] === conn);
+        if (pid && this.players[pid]) {
+          this.players[pid].connected = false;
+          if (this.state.phase === 'LOBBY') this.renderLobbyPlayers();
+        }
+      },
+
+      getPublicPlayersList() {
+        return Object.values(this.players).map(p => ({
+          id: p.id, name: p.name, avatar: p.avatar, score: p.score, isBot: p.isBot, connected: p.connected
+        }));
+      },
+
+      sendStateToPlayer(pid) {
+        const conn = this.connections[pid];
+        const p = this.players[pid];
+        if (!conn || !conn.open || !p) return;
+
+        const payload = {
+          type: 'STATE_SYNC',
+          roomCode: this.roomCode,
+          me: { id: p.id, name: p.name, avatar: p.avatar, score: p.score, jokers: p.jokers },
+          phase: this.state.phase,
+          roundNumber: this.state.roundNumber,
+          totalRounds: this.state.roundQueue.length,
+          players: this.getPublicPlayersList(),
+          hasVoted: !!this.state.votes[pid],
+          hasConfessed: this.state.confessions.some(c => c.authorId === pid),
+          currentItem: this.state.currentItem,
+          activeConfession: this.state.phase === 'CONFESSION_VOTE' || this.state.phase === 'REVEAL_CONFESSION'
+            ? {
+                text: this.state.confessions[this.state.confessionIdx]?.text || '',
+                isAuthor: this.state.confessions[this.state.confessionIdx]?.authorId === pid
+              }
+            : null
+        };
+        try { conn.send(payload); } catch (e) {}
+      },
+
+      broadcastState() {
+        Object.keys(this.players).forEach(pid => {
+          if (!this.players[pid].isBot) this.sendStateToPlayer(pid);
+        });
+      },
+
+      /* --- Bots de Teste --- */
+      addBot() {
+        const currentBots = Object.values(this.players).filter(p => p.isBot);
+        if (currentBots.length >= 4) {
+          return showToast('Máximo de 4 bots de teste atingido!', 'warn');
+        }
+        const profile = BOT_PROFILES[currentBots.length];
+        const botId = 'bot_' + (currentBots.length + 1);
+        this.players[botId] = {
+          id: botId,
+          name: profile.name,
+          avatar: profile.avatar,
+          score: 0,
+          jokers: 2,
+          isBot: true,
+          connected: true,
+          stats: { timesTargeted: 0, timesFooled: 0, correctMajority: 0 }
+        };
+        AudioEngine.playJoin();
+        this.renderLobbyPlayers();
+        showToast(`${profile.avatar} ${profile.name} (Bot) entrou!`, 'info');
+      },
+
+      triggerBotActions() {
+        const bots = Object.values(this.players).filter(p => p.isBot);
+        const allIds = Object.keys(this.players);
+
+        bots.forEach((bot) => {
+          const delay = 1500 + Math.random() * 3500;
+          setTimeout(() => {
+            if (this.state.phase === 'ROUND_WHO') {
+              const target = allIds[Math.floor(Math.random() * allIds.length)];
+              const useJoker = bot.jokers > 0 && Math.random() < 0.25;
+              this.registerVote(bot.id, target, useJoker);
+            } else if (this.state.phase === 'ROUND_POLL') {
+              const choice = Math.random() < 0.5 ? 'A' : 'B';
+              this.registerVote(bot.id, choice, false);
+            } else if (this.state.phase === 'CONFESSION_COLLECT') {
+              const text = BOT_CONFESSIONS[Math.floor(Math.random() * BOT_CONFESSIONS.length)];
+              this.registerConfession(bot.id, text);
+            } else if (this.state.phase === 'CONFESSION_VOTE') {
+              const target = allIds[Math.floor(Math.random() * allIds.length)];
+              const useJoker = bot.jokers > 0 && Math.random() < 0.25;
+              this.registerVote(bot.id, target, useJoker);
+            }
+          }, delay);
+        });
+      },
+
+      /* --- LOBBY UI --- */
+      renderLobby() {
+        const joinUrl = window.location.href.split('?')[0] + '?room=' + this.roomCode;
+        document.getElementById('host-header-status').textContent = 'Lobby — Aguardando jogadores';
+
+        document.getElementById('host-main').innerHTML = `
+          <div class="w-full grid grid-cols-1 lg:grid-cols-12 gap-6 items-start animate-pop">
+            <!-- Coluna Esquerda: QR Code & Código -->
+            <div class="lg:col-span-5 glass rounded-3xl p-6 text-center flex flex-col items-center">
+              <div class="text-xs font-bold uppercase tracking-widest text-amber-300 mb-2">Aponte a câmera do celular</div>
+              <div id="qrcode" class="bg-white p-4 rounded-2xl shadow-xl mb-4"></div>
+              <div class="text-sm text-slate-400 mb-1">Ou acesse e digite o código:</div>
+              <div class="font-mono text-5xl font-black tracking-[0.25em] text-white bg-white/10 px-6 py-2.5 rounded-2xl border border-white/15 mb-4">
+                ${this.roomCode}
+              </div>
+              <button onclick="HostEngine.copyJoinLink('${joinUrl}')" class="w-full py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/20 text-sm font-bold text-slate-200 transition">
+                📋 Copiar Link da Sala
+              </button>
+            </div>
+
+            <!-- Coluna Direita: Jogadores & Configurações -->
+            <div class="lg:col-span-7 flex flex-col gap-5">
+              <!-- Lista de Jogadores -->
+              <div class="glass rounded-3xl p-6">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                  <h2 class="font-display text-2xl font-extrabold text-white">
+                    👥 Jogadores na Sala (<span id="lobby-player-count">0</span>)
+                  </h2>
+                  <button onclick="HostEngine.addBot()" class="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/30 text-amber-300 text-xs font-bold transition">
+                    🤖 Adicionar Bot de Teste
+                  </button>
+                </div>
+                <div id="lobby-players-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3 min-h-[90px]">
+                  <!-- Preenchido via renderLobbyPlayers -->
+                </div>
+              </div>
+
+              <!-- Configurações da Partida -->
+              <div class="glass rounded-3xl p-6">
+                <h3 class="font-display text-lg font-bold text-amber-300 mb-4">⚙️ Configurações da Partida</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+                  <div>
+                    <label class="block text-xs text-slate-400 mb-1">Rodadas</label>
+                    <select onchange="HostEngine.config.totalRounds = Number(this.value)" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-white/15 text-white font-bold text-sm">
+                      <option value="6" ${this.config.totalRounds === 6 ? 'selected' : ''}>6 Rodadas (Rápida)</option>
+                      <option value="9" ${this.config.totalRounds === 9 ? 'selected' : ''}>9 Rodadas (Padrão)</option>
+                      <option value="12" ${this.config.totalRounds === 12 ? 'selected' : ''}>12 Rodadas (Festa)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-xs text-slate-400 mb-1">Tempo por Pergunta</label>
+                    <select onchange="HostEngine.config.timePerQuestion = Number(this.value)" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-white/15 text-white font-bold text-sm">
+                      <option value="15" ${this.config.timePerQuestion === 15 ? 'selected' : ''}>15 segundos</option>
+                      <option value="20" ${this.config.timePerQuestion === 20 ? 'selected' : ''}>20 segundos</option>
+                      <option value="30" ${this.config.timePerQuestion === 30 ? 'selected' : ''}>30 segundos</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-xs text-slate-400 mb-1">Nível de Humor</label>
+                    <select onchange="HostEngine.config.humorFilter = this.value" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-white/15 text-white font-bold text-sm">
+                      <option value="all" ${this.config.humorFilter === 'all' ? 'selected' : ''}>🔥 Todos (Misto)</option>
+                      <option value="zoeira" ${this.config.humorFilter === 'zoeira' ? 'selected' : ''}>😈 Só Zoeira</option>
+                      <option value="leve" ${this.config.humorFilter === 'leve' ? 'selected' : ''}>🎄 Família (Leve)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap gap-3 mb-6">
+                  <label class="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-sm cursor-pointer">
+                    <input type="checkbox" ${this.config.modes.who ? 'checked' : ''} onchange="HostEngine.config.modes.who = this.checked" class="accent-rose-500" />
+                    <span>🎯 Quem na Sala?</span>
+                  </label>
+                  <label class="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-sm cursor-pointer">
+                    <input type="checkbox" ${this.config.modes.poll ? 'checked' : ''} onchange="HostEngine.config.modes.poll = this.checked" class="accent-sky-500" />
+                    <span>⚡ Polêmica</span>
+                  </label>
+                  <label class="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-sm cursor-pointer">
+                    <input type="checkbox" ${this.config.modes.confession ? 'checked' : ''} onchange="HostEngine.config.modes.confession = this.checked" class="accent-amber-500" />
+                    <span>🤫 Confissão Secreta</span>
+                  </label>
+                </div>
+
+                <button onclick="HostEngine.startGame()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-display text-2xl font-black shadow-xl shadow-emerald-900/40 transition transform hover:-translate-y-0.5 active:scale-95">
+                  🚀 COMEÇAR A ZOEIRA!
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+
+        // Gerar QR Code
+        new QRCode(document.getElementById('qrcode'), {
+          text: joinUrl,
+          width: 210,
+          height: 210,
+          colorDark: '#0B0F19',
+          colorLight: '#FFFFFF',
+          correctLevel: QRCode.CorrectLevel.M
+        });
+
+        this.renderLobbyPlayers();
+      },
+
+      copyJoinLink(url) {
+        const temp = document.createElement('input');
+        temp.value = url;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand('copy');
+        temp.remove();
+        showToast('Link copiado para a área de transferência!', 'success');
+      },
+
+      renderLobbyPlayers() {
+        const grid = document.getElementById('lobby-players-grid');
+        const countEl = document.getElementById('lobby-player-count');
+        if (!grid) return;
+        const list = Object.values(this.players);
+        countEl.textContent = list.length;
+
+        if (!list.length) {
+          grid.innerHTML = `<div class="col-span-full text-center text-slate-400 py-6 text-sm">Aguardando a galera escanear o QR Code... (ou adicione Bots para testar!)</div>`;
+          return;
+        }
+
+        grid.innerHTML = list.map(p => `
+          <div class="flex items-center gap-2.5 p-3 rounded-2xl bg-white/5 border border-white/10 animate-pop">
+            <span class="text-2xl">${p.avatar}</span>
+            <div class="min-w-0 flex-1">
+              <div class="font-bold text-white text-sm truncate">${escapeHtml(p.name)}</div>
+              <div class="text-[11px] ${p.isBot ? 'text-amber-300' : (p.connected ? 'text-emerald-400' : 'text-rose-400')}">
+                ${p.isBot ? '🤖 Bot' : (p.connected ? '● Conectado' : '○ Reconectando...')}
+              </div>
+            </div>
+          </div>
+        `).join('');
+      },
+
+      /* --- INICIAR PARTIDA & FILA DE RODADAS --- */
+      startGame() {
+        const playerList = Object.values(this.players);
+        if (playerList.length < 2) {
+          return showToast('Precisa de pelo menos 2 jogadores! (Adicione um Bot para testar)', 'warn');
+        }
+
+        const filterFn = (q) => q.active && (this.config.humorFilter === 'all' || q.level === this.config.humorFilter);
+        const shuffle = (arr) => [...arr].sort(() => Math.random() - 0.5);
+
+        const pools = {
+          who: this.config.modes.who ? shuffle(QUESTIONS_DB.who.filter(filterFn)) : [],
+          poll: this.config.modes.poll ? shuffle(QUESTIONS_DB.poll.filter(filterFn)) : [],
+          confession: this.config.modes.confession ? shuffle(QUESTIONS_DB.confession.filter(filterFn)) : []
+        };
+
+        const enabledTypes = Object.keys(pools).filter(k => pools[k].length > 0);
+        if (!enabledTypes.length) {
+          return showToast('Nenhuma pergunta ativa para os filtros selecionados!', 'error');
+        }
+
+        // Resetar pontos e estatísticas
+        playerList.forEach(p => {
+          p.score = 0;
+          p.jokers = 2;
+          p.stats = { timesTargeted: 0, timesFooled: 0, correctMajority: 0 };
+        });
+
+        // Montar fila equilibrada (máximo 1 ou 2 rodadas de confissão para manter o ritmo ágil)
+        const queue = [];
+        let confessionCount = 0;
+        const maxConfessions = Math.max(1, Math.floor(this.config.totalRounds / 4));
+
+        for (let i = 0; i < this.config.totalRounds; i++) {
+          let type = enabledTypes[i % enabledTypes.length];
+          if (type === 'confession' && confessionCount >= maxConfessions && enabledTypes.length > 1) {
+            const others = enabledTypes.filter(t => t !== 'confession');
+            type = others[i % others.length];
+          }
+          if (pools[type].length === 0) {
+            const fallback = enabledTypes.find(t => pools[t].length > 0);
+            if (!fallback) break;
+            type = fallback;
+          }
+          if (type === 'confession') confessionCount++;
+          queue.push({ type, item: pools[type].shift() });
+        }
+
+        this.state.roundQueue = queue;
+        this.state.roundNumber = 0;
+        this.nextRound();
+      },
+
+      nextRound() {
+        clearInterval(this.state.timerInterval);
+        if (this.state.roundNumber >= this.state.roundQueue.length) {
+          return this.showPodium();
+        }
+
+        const current = this.state.roundQueue[this.state.roundNumber];
+        this.state.roundNumber++;
+        this.state.currentItem = current.item;
+        this.state.votes = {};
+        this.state.confessions = [];
+        this.state.confessionIdx = 0;
+        this.state.lastRoundDelta = {};
+
+        document.getElementById('host-header-status').textContent = `Rodada ${this.state.roundNumber} de ${this.state.roundQueue.length}`;
+
+        if (current.type === 'who') {
+          this.startRoundWho();
+        } else if (current.type === 'poll') {
+          this.startRoundPoll();
+        } else if (current.type === 'confession') {
+          this.startRoundConfessionCollect();
+        }
+      },
+
+      /* --- TIMER COMPARTILHADO --- */
+      startTimer(seconds, onEnd) {
+        clearInterval(this.state.timerInterval);
+        this.state.timer = seconds;
+        this.updateTimerUI();
+        this.state.timerInterval = setInterval(() => {
+          this.state.timer--;
+          if (this.state.timer <= 5 && this.state.timer > 0) {
+            AudioEngine.playTick();
+          }
+          this.updateTimerUI();
+          if (this.state.timer <= 0) {
+            clearInterval(this.state.timerInterval);
+            onEnd();
+          }
+        }, 1000);
+      },
+
+      updateTimerUI() {
+        const el = document.getElementById('host-timer');
+        if (!el) return;
+        el.textContent = this.state.timer + 's';
+        if (this.state.timer <= 5) {
+          el.classList.add('text-rose-400', 'scale-110');
+        } else {
+          el.classList.remove('text-rose-400', 'scale-110');
+        }
+      },
+
+      /* --- TIPO 1: QUEM NA SALA? --- */
+      startRoundWho() {
+        this.state.phase = 'ROUND_WHO';
+        this.broadcastState();
+        this.triggerBotActions();
+
+        const q = this.state.currentItem;
+        const totalPlayers = Object.keys(this.players).length;
+
+        document.getElementById('host-main').innerHTML = `
+          <div class="w-full max-w-4xl text-center animate-pop">
+            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-rose-500/20 border border-rose-400/30 text-rose-300 font-bold text-sm mb-6">
+              🎯 QUEM NA SALA? • Vote em quem a MAIORIA vai escolher!
+            </div>
+
+            <div class="glass rounded-3xl p-8 sm:p-12 mb-8 shadow-2xl border border-white/15">
+              <h2 class="font-display text-3xl sm:text-5xl font-black text-white leading-tight">
+                ${escapeHtml(q.text)}
+              </h2>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center gap-6">
+              <div class="glass px-8 py-4 rounded-2xl flex items-center gap-3">
+                <span class="text-2xl">⏱️</span>
+                <span id="host-timer" class="font-display text-4xl font-black text-amber-300 transition-transform">${this.config.timePerQuestion}s</span>
+              </div>
+              <div class="glass px-8 py-4 rounded-2xl flex items-center gap-3">
+                <span class="text-2xl">🗳️</span>
+                <span class="font-display text-2xl font-bold text-white"><span id="vote-count">0</span> / ${totalPlayers} votaram</span>
+              </div>
+              <button onclick="HostEngine.finishRoundWho()" class="px-6 py-4 rounded-2xl bg-white/10 hover:bg-white/20 text-slate-200 font-bold transition">
+                Encerrar Tempo ⏭️
+              </button>
+            </div>
+          </div>
+        `;
+
+        this.startTimer(this.config.timePerQuestion, () => this.finishRoundWho());
+      },
+
+      finishRoundWho() {
+        clearInterval(this.state.timerInterval);
+        this.state.phase = 'REVEAL_WHO';
+        AudioEngine.playReveal();
+
+        // Contar votos
+        const counts = {};
+        Object.keys(this.players).forEach(pid => counts[pid] = 0);
+        Object.values(this.state.votes).forEach(v => {
+          if (counts[v.choice] !== undefined) counts[v.choice]++;
+        });
+
+        const maxVotes = Math.max(0, ...Object.values(counts));
+        const winners = maxVotes > 0 ? Object.keys(counts).filter(pid => counts[pid] === maxVotes) : [];
+
+        // Estatísticas e pontuação
+        winners.forEach(wid => { this.players[wid].stats.timesTargeted += maxVotes; });
+
+        Object.entries(this.state.votes).forEach(([voterId, v]) => {
+          const voter = this.players[voterId];
+          if (!voter) return;
+          if (winners.includes(v.choice)) {
+            const pts = v.usedJoker ? 200 : 100;
+            voter.score += pts;
+            voter.stats.correctMajority++;
+            this.state.lastRoundDelta[voterId] = pts;
+          } else {
+            this.state.lastRoundDelta[voterId] = 0;
+          }
+        });
+
+        this.broadcastState();
+
+        const sorted = Object.values(this.players).sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0));
+        const totalVotes = Math.max(1, Object.keys(this.state.votes).length);
+
+        document.getElementById('host-main').innerHTML = `
+          <div class="w-full max-w-4xl animate-pop">
+            <div class="text-center mb-6">
+              <div class="text-sm font-bold text-amber-300 uppercase tracking-widest mb-2">👑 Escolhido(a) da Sala</div>
+              <div class="flex flex-wrap justify-center gap-4 mb-3">
+                ${winners.length ? winners.map(wid => `
+                  <div class="inline-flex items-center gap-3 px-6 py-3 rounded-3xl bg-gradient-to-r from-amber-500/30 to-rose-500/30 border border-amber-400/50 shadow-lg">
+                    <span class="text-4xl">${this.players[wid].avatar}</span>
+                    <span class="font-display text-3xl sm:text-4xl font-black text-white">${escapeHtml(this.players[wid].name)}</span>
+                  </div>
+                `).join('') : '<div class="text-2xl text-slate-400">Ninguém votou! 😅</div>'}
+              </div>
+              <p class="text-slate-300 text-sm">Quem acertou ganhou <strong>+100 pts</strong> (ou <strong>+200 pts</strong> com Coringa 🃏)!</p>
+            </div>
+
+            <div class="glass rounded-3xl p-6 space-y-3 mb-6">
+              ${sorted.map(p => {
+                const c = counts[p.id] || 0;
+                const pct = Math.round((c / totalVotes) * 100);
+                const isWinner = winners.includes(p.id);
+                return `
+                  <div class="flex items-center gap-4">
+                    <div class="w-36 sm:w-44 flex items-center gap-2 shrink-0">
+                      <span class="text-2xl">${p.avatar}</span>
+                      <span class="font-bold text-white truncate">${escapeHtml(p.name)}</span>
+                    </div>
+                    <div class="flex-1 h-9 bg-slate-900/80 rounded-xl overflow-hidden border border-white/10 relative">
+                      <div class="h-full transition-all duration-700 ${isWinner ? 'bg-gradient-to-r from-amber-500 to-rose-500' : 'bg-slate-600/70'}" style="width: ${pct}%"></div>
+                      <span class="absolute inset-y-0 right-3 flex items-center text-sm font-black text-white drop-shadow">${c} voto${c !== 1 ? 's' : ''}</span>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="text-center">
+              <button onclick="HostEngine.showScoreboard()" class="px-10 py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-display text-xl font-black shadow-xl transition">
+                Ver Placar 🏆
+              </button>
+            </div>
+          </div>
+        `;
+      },
+
+      /* --- TIPO 2: POLÊMICA / SIM OU NÃO --- */
+      startRoundPoll() {
+        this.state.phase = 'ROUND_POLL';
+        this.broadcastState();
+        this.triggerBotActions();
+
+        const q = this.state.currentItem;
+        const totalPlayers = Object.keys(this.players).length;
+
+        document.getElementById('host-main').innerHTML = `
+          <div class="w-full max-w-4xl text-center animate-pop">
+            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-300 font-bold text-sm mb-6">
+              ⚡ POLÊMICA DA SALA • Escolha seu lado!
+            </div>
+
+            <div class="glass rounded-3xl p-8 sm:p-10 mb-6 shadow-2xl">
+              <h2 class="font-display text-3xl sm:text-5xl font-black text-white leading-tight mb-8">
+                ${escapeHtml(q.text)}
+              </h2>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="p-6 rounded-2xl bg-sky-600/25 border-2 border-sky-400/50 text-sky-100 font-display text-2xl font-extrabold">
+                  ${escapeHtml(q.optA)}
+                </div>
+                <div class="p-6 rounded-2xl bg-rose-600/25 border-2 border-rose-400/50 text-rose-100 font-display text-2xl font-extrabold">
+                  ${escapeHtml(q.optB)}
+                </div>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center gap-6">
+              <div class="glass px-8 py-4 rounded-2xl flex items-center gap-3">
+                <span class="text-2xl">⏱️</span>
+                <span id="host-timer" class="font-display text-4xl font-black text-amber-300">${this.config.timePerQuestion}s</span>
+              </div>
+              <div class="glass px-8 py-4 rounded-2xl flex items-center gap-3">
+                <span class="text-2xl">🗳️</span>
+                <span class="font-display text-2xl font-bold text-white"><span id="vote-count">0</span> / ${totalPlayers} votaram</span>
+              </div>
+              <button onclick="HostEngine.finishRoundPoll()" class="px-6 py-4 rounded-2xl bg-white/10 hover:bg-white/20 text-slate-200 font-bold transition">
+                Encerrar Tempo ⏭️
+              </button>
+            </div>
+          </div>
+        `;
+
+        this.startTimer(this.config.timePerQuestion, () => this.finishRoundPoll());
+      },
+
+      finishRoundPoll() {
+        clearInterval(this.state.timerInterval);
+        this.state.phase = 'REVEAL_POLL';
+        AudioEngine.playReveal();
+
+        const q = this.state.currentItem;
+        const sideA = [];
+        const sideB = [];
+
+        Object.entries(this.state.votes).forEach(([pid, v]) => {
+          if (v.choice === 'A') sideA.push(this.players[pid]);
+          else if (v.choice === 'B') sideB.push(this.players[pid]);
+        });
+
+        const total = Math.max(1, sideA.length + sideB.length);
+        const pctA = Math.round((sideA.length / total) * 100);
+        const pctB = 100 - pctA;
+
+        let winnerText = 'EMPATE! (+50 pts para todos)';
+        if (sideA.length > sideB.length) {
+          winnerText = `🏆 "${q.optA}" VENCEU! (+100 pts)`;
+          sideA.forEach(p => { p.score += 100; p.stats.correctMajority++; this.state.lastRoundDelta[p.id] = 100; });
+        } else if (sideB.length > sideA.length) {
+          winnerText = `🏆 "${q.optB}" VENCEU! (+100 pts)`;
+          sideB.forEach(p => { p.score += 100; p.stats.correctMajority++; this.state.lastRoundDelta[p.id] = 100; });
+        } else {
+          [...sideA, ...sideB].forEach(p => { p.score += 50; this.state.lastRoundDelta[p.id] = 50; });
+        }
+
+        this.broadcastState();
+
+        document.getElementById('host-main').innerHTML = `
+          <div class="w-full max-w-4xl animate-pop">
+            <div class="text-center mb-6">
+              <div class="font-display text-3xl sm:text-4xl font-black text-amber-300 mb-2">${escapeHtml(winnerText)}</div>
+              <div class="text-slate-300">${escapeHtml(q.text)}</div>
+            </div>
+
+            <!-- Barra de Duelo -->
+            <div class="h-14 rounded-2xl overflow-hidden flex border border-white/15 mb-6 shadow-xl font-display font-black text-xl">
+              <div class="bg-gradient-to-r from-sky-600 to-sky-500 flex items-center justify-center transition-all duration-700" style="width: ${pctA}%">
+                ${pctA > 12 ? pctA + '%' : ''}
+              </div>
+              <div class="bg-gradient-to-r from-rose-500 to-rose-600 flex items-center justify-center transition-all duration-700" style="width: ${pctB}%">
+                ${pctB > 12 ? pctB + '%' : ''}
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
+              <div class="glass rounded-3xl p-5 border-t-4 border-sky-400">
+                <div class="font-display text-xl font-extrabold text-sky-300 mb-3">${escapeHtml(q.optA)} (${sideA.length})</div>
+                <div class="flex flex-wrap gap-2">
+                  ${sideA.length ? sideA.map(p => `<span class="px-3 py-1.5 rounded-xl bg-white/10 text-sm font-bold">${p.avatar} ${escapeHtml(p.name)}</span>`).join('') : '<span class="text-slate-500 text-sm">Ninguém escolheu este lado.</span>'}
+                </div>
+              </div>
+              <div class="glass rounded-3xl p-5 border-t-4 border-rose-400">
+                <div class="font-display text-xl font-extrabold text-rose-300 mb-3">${escapeHtml(q.optB)} (${sideB.length})</div>
+                <div class="flex flex-wrap gap-2">
+                  ${sideB.length ? sideB.map(p => `<span class="px-3 py-1.5 rounded-xl bg-white/10 text-sm font-bold">${p.avatar} ${escapeHtml(p.name)}</span>`).join('') : '<span class="text-slate-500 text-sm">Ninguém escolheu este lado.</span>'}
+                </div>
+              </div>
+            </div>
+
+            <div class="text-center">
+              <button onclick="HostEngine.showScoreboard()" class="px-10 py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-display text-xl font-black shadow-xl transition">
+                Ver Placar 🏆
+              </button>
+            </div>
+          </div>
+        `;
+      },
+
+      /* --- TIPO 3: CONFISSÃO SECRETA --- */
+      startRoundConfessionCollect() {
+        this.state.phase = 'CONFESSION_COLLECT';
+        this.state.confessions = [];
+        this.broadcastState();
+        this.triggerBotActions();
+
+        const q = this.state.currentItem;
+        const totalPlayers = Object.keys(this.players).length;
+
+        document.getElementById('host-main').innerHTML = `
+          <div class="w-full max-w-4xl text-center animate-pop">
+            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/20 border border-amber-400/30 text-amber-300 font-bold text-sm mb-6">
+              🤫 CONFISSÃO SECRETA • Digite no seu celular sem ninguém ver!
+            </div>
+
+            <div class="glass rounded-3xl p-8 sm:p-12 mb-8 shadow-2xl border border-amber-400/20">
+              <h2 class="font-display text-3xl sm:text-5xl font-black text-white leading-tight">
+                ${escapeHtml(q.text)}
+              </h2>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center gap-6">
+              <div class="glass px-8 py-4 rounded-2xl flex items-center gap-3">
+                <span class="text-2xl">⏱️</span>
+                <span id="host-timer" class="font-display text-4xl font-black text-amber-300">50s</span>
+              </div>
+              <div class="glass px-8 py-4 rounded-2xl flex items-center gap-3">
+                <span class="text-2xl">✍️</span>
+                <span class="font-display text-2xl font-bold text-white"><span id="confess-count">0</span> / ${totalPlayers} enviaram</span>
+              </div>
+              <button onclick="HostEngine.finishConfessionCollect()" class="px-6 py-4 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold transition">
+                Avançar Agora ⏭️
+              </button>
+            </div>
+          </div>
+        `;
+
+        this.startTimer(50, () => this.finishConfessionCollect());
+      },
+
+      registerConfession(pid, text) {
+        if (this.state.phase !== 'CONFESSION_COLLECT') return;
+        const clean = (text || '').trim().slice(0, 180);
+        if (!clean) return;
+        if (this.state.confessions.some(c => c.authorId === pid)) return;
+
+        this.state.confessions.push({ authorId: pid, text: clean });
+        AudioEngine.playVote();
+        this.sendStateToPlayer(pid);
+
+        const el = document.getElementById('confess-count');
+        if (el) el.textContent = this.state.confessions.length;
+
+        if (this.state.confessions.length >= Object.keys(this.players).length) {
+          setTimeout(() => this.finishConfessionCollect(), 600);
+        }
+      },
+
+      finishConfessionCollect() {
+        clearInterval(this.state.timerInterval);
+        if (this.state.confessions.length === 0) {
+          showToast('Ninguém enviou confissão! Pulando para o placar...', 'warn');
+          return this.showScoreboard();
+        }
+        // Embaralhar e pegar até 3 confissões para manter o ritmo divertido
+        this.state.confessions = this.state.confessions.sort(() => Math.random() - 0.5).slice(0, 3);
+        this.state.confessionIdx = 0;
+        this.startConfessionVote();
+      },
+
+      startConfessionVote() {
+        this.state.phase = 'CONFESSION_VOTE';
+        this.state.votes = {};
+        this.broadcastState();
+        this.triggerBotActions();
+
+        const conf = this.state.confessions[this.state.confessionIdx];
+        const totalPlayers = Object.keys(this.players).length;
+
+        document.getElementById('host-main').innerHTML = `
+          <div class="w-full max-w-4xl text-center animate-pop">
+            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-purple-500/20 border border-purple-400/30 text-purple-300 font-bold text-sm mb-4">
+              🕵️ CAÇA AO AUTOR (${this.state.confessionIdx + 1} de ${this.state.confessions.length})
+            </div>
+
+            <p class="text-xl sm:text-2xl text-slate-300 font-semibold mb-4">
+              Sabia que alguém aqui na sala confessou:
+            </p>
+
+            <div class="glass rounded-3xl p-8 sm:p-12 mb-6 shadow-2xl border-2 border-amber-400/40 bg-gradient-to-br from-slate-900/90 to-purple-950/60">
+              <div class="font-display text-3xl sm:text-5xl font-black text-amber-300 leading-tight italic">
+                “${escapeHtml(conf.text)}”
+              </div>
+            </div>
+
+            <p class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-6">
+              Sabe quem é?! Vote no celular! 👇
+            </p>
+
+            <div class="flex flex-wrap items-center justify-center gap-6">
+              <div class="glass px-8 py-4 rounded-2xl flex items-center gap-3">
+                <span class="text-2xl">⏱️</span>
+                <span id="host-timer" class="font-display text-4xl font-black text-amber-300">${this.config.timePerQuestion}s</span>
+              </div>
+              <div class="glass px-8 py-4 rounded-2xl flex items-center gap-3">
+                <span class="text-2xl">🗳️</span>
+                <span class="font-display text-2xl font-bold text-white"><span id="vote-count">0</span> / ${totalPlayers} votaram</span>
+              </div>
+              <button onclick="HostEngine.finishConfessionVote()" class="px-6 py-4 rounded-2xl bg-white/10 hover:bg-white/20 text-slate-200 font-bold transition">
+                Revelar Autor ⏭️
+              </button>
+            </div>
+          </div>
+        `;
+
+        this.startTimer(this.config.timePerQuestion, () => this.finishConfessionVote());
+      },
+
+      finishConfessionVote() {
+        clearInterval(this.state.timerInterval);
+        this.state.phase = 'REVEAL_CONFESSION';
+        AudioEngine.playReveal();
+
+        const conf = this.state.confessions[this.state.confessionIdx];
+        const author = this.players[conf.authorId];
+
+        let fooledCount = 0;
+        const guessedRight = [];
+
+        Object.entries(this.state.votes).forEach(([voterId, v]) => {
+          if (voterId === conf.authorId) return; // Voto falso do autor não conta!
+          const voter = this.players[voterId];
+          if (!voter) return;
+          if (v.choice === conf.authorId) {
+            const pts = v.usedJoker ? 300 : 150;
+            voter.score += pts;
+            this.state.lastRoundDelta[voterId] = (this.state.lastRoundDelta[voterId] || 0) + pts;
+            guessedRight.push(voter);
+          } else {
+            fooledCount++;
+          }
+        });
+
+        const authorBonus = fooledCount * 50;
+        if (author) {
+          author.score += authorBonus;
+          author.stats.timesFooled += fooledCount;
+          this.state.lastRoundDelta[author.id] = (this.state.lastRoundDelta[author.id] || 0) + authorBonus;
+        }
+
+        this.broadcastState();
+
+        const hasMore = this.state.confessionIdx + 1 < this.state.confessions.length;
+
+        document.getElementById('host-main').innerHTML = `
+          <div class="w-full max-w-4xl text-center animate-pop">
+            <div class="text-sm font-bold text-purple-300 uppercase tracking-widest mb-2">🎭 O VERDADEIRO AUTOR É...</div>
+
+            <div class="inline-flex items-center gap-4 px-8 py-5 rounded-3xl bg-gradient-to-r from-amber-500/30 to-purple-500/30 border-2 border-amber-400 shadow-2xl mb-4">
+              <span class="text-6xl">${author ? author.avatar : '❓'}</span>
+              <span class="font-display text-4xl sm:text-6xl font-black text-white">${author ? escapeHtml(author.name) : 'Desconhecido'}</span>
+            </div>
+
+            <div class="glass rounded-2xl p-4 max-w-2xl mx-auto mb-6 text-amber-200 italic text-lg">
+              “${escapeHtml(conf.text)}”
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-3xl mx-auto mb-8">
+              <div class="glass rounded-2xl p-5">
+                <div class="text-xs uppercase font-bold text-emerald-400 mb-2">🎯 Acertaram (+150 / +300 🃏)</div>
+                <div class="flex flex-wrap justify-center gap-2">
+                  ${guessedRight.length ? guessedRight.map(p => `<span class="px-3 py-1 rounded-xl bg-emerald-500/20 text-emerald-200 text-sm font-bold">${p.avatar} ${escapeHtml(p.name)}</span>`).join('') : '<span class="text-slate-400 text-sm">Ninguém acertou! 😱</span>'}
+                </div>
+              </div>
+              <div class="glass rounded-2xl p-5">
+                <div class="text-xs uppercase font-bold text-amber-400 mb-2">🕵️ Bônus de Disfarce</div>
+                <div class="text-white font-bold text-lg">
+                  Enganou <span class="text-amber-300 font-black">${fooledCount}</span> pessoa(s) = <span class="text-emerald-400">+${authorBonus} pts</span>!
+                </div>
+              </div>
+            </div>
+
+            <button onclick="${hasMore ? 'HostEngine.nextConfession()' : 'HostEngine.showScoreboard()'}" class="px-10 py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-display text-xl font-black shadow-xl transition">
+              ${hasMore ? 'Próxima Confissão 🤫' : 'Ver Placar 🏆'}
+            </button>
+          </div>
+        `;
+      },
+
+      nextConfession() {
+        this.state.confessionIdx++;
+        this.startConfessionVote();
+      },
+
+      /* --- REGISTRO DE VOTOS (TIPOS 1, 2 E 3B) --- */
+      registerVote(pid, choice, useJoker) {
+        if (!['ROUND_WHO', 'ROUND_POLL', 'CONFESSION_VOTE'].includes(this.state.phase)) return;
+        if (this.state.votes[pid]) return; // Já votou
+
+        const player = this.players[pid];
+        let appliedJoker = false;
+        if (useJoker && player.jokers > 0 && this.state.phase !== 'ROUND_POLL') {
+          // Não gasta coringa se for o próprio autor disfarçando na confissão
+          const isConfessionAuthor = this.state.phase === 'CONFESSION_VOTE' && this.state.confessions[this.state.confessionIdx]?.authorId === pid;
+          if (!isConfessionAuthor) {
+            player.jokers--;
+            appliedJoker = true;
+          }
+        }
+
+        this.state.votes[pid] = { choice, usedJoker: appliedJoker };
+        AudioEngine.playVote();
+        this.sendStateToPlayer(pid);
+
+        const countEl = document.getElementById('vote-count');
+        const votedCount = Object.keys(this.state.votes).length;
+        if (countEl) countEl.textContent = votedCount;
+
+        if (votedCount >= Object.keys(this.players).length) {
+          setTimeout(() => {
+            if (this.state.phase === 'ROUND_WHO') this.finishRoundWho();
+            else if (this.state.phase === 'ROUND_POLL') this.finishRoundPoll();
+            else if (this.state.phase === 'CONFESSION_VOTE') this.finishConfessionVote();
+          }, 500);
+        }
+      },
+
+      /* --- PLACAR INTERMEDIÁRIO --- */
+      showScoreboard() {
+        this.state.phase = 'SCOREBOARD';
+        this.broadcastState();
+
+        const sorted = Object.values(this.players).sort((a, b) => b.score - a.score);
+        const isLast = this.state.roundNumber >= this.state.roundQueue.length;
+
+        document.getElementById('host-main').innerHTML = `
+          <div class="w-full max-w-3xl animate-pop">
+            <h2 class="font-display text-4xl font-black text-center text-amber-300 mb-6">🏆 Placar da Festa</h2>
+            <div class="glass rounded-3xl p-6 space-y-3 mb-8">
+              ${sorted.map((p, idx) => {
+                const delta = this.state.lastRoundDelta[p.id] || 0;
+                return `
+                  <div class="flex items-center justify-between p-4 rounded-2xl ${idx === 0 ? 'bg-amber-500/20 border border-amber-400/50' : 'bg-white/5 border border-white/10'}">
+                    <div class="flex items-center gap-4">
+                      <span class="font-display text-2xl font-black w-8 text-center ${idx === 0 ? 'text-amber-300' : 'text-slate-400'}">${idx + 1}º</span>
+                      <span class="text-3xl">${p.avatar}</span>
+                      <div>
+                        <div class="font-bold text-white text-lg">${escapeHtml(p.name)}</div>
+                        <div class="text-xs text-slate-400">🃏 ${p.jokers} coringa(s)</div>
+                      </div>
+                    </div>
+                    <div class="text-right">
+                      <div class="font-display text-3xl font-black text-white">${p.score} <span class="text-sm text-slate-400 font-normal">pts</span></div>
+                      ${delta > 0 ? `<div class="text-xs font-bold text-emerald-400">+${delta} nesta rodada</div>` : ''}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="text-center">
+              <button onclick="HostEngine.nextRound()" class="px-10 py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-display text-2xl font-black shadow-xl transition">
+                ${isLast ? '🎉 Ver Pódio Final!' : 'Próxima Rodada ➡️'}
+              </button>
+            </div>
+          </div>
+        `;
+      },
+
+      /* --- PÓDIO FINAL + PRÊMIOS ESPECIAIS --- */
+      showPodium() {
+        this.state.phase = 'PODIUM';
+        this.broadcastState();
+        AudioEngine.playWin();
+
+        try {
+          confetti({ particleCount: 140, spread: 90, origin: { y: 0.6 } });
+          setTimeout(() => confetti({ particleCount: 90, spread: 120, origin: { y: 0.5 } }), 600);
+        } catch (e) {}
+
+        const sorted = Object.values(this.players).sort((a, b) => b.score - a.score);
+        const top3 = [sorted[1], sorted[0], sorted[2]]; // Ordem visual: 2º, 1º, 3º
+
+        // Prêmios Especiais
+        const mostTargeted = [...sorted].sort((a, b) => b.stats.timesTargeted - a.stats.timesTargeted)[0];
+        const bestFooler = [...sorted].sort((a, b) => b.stats.timesFooled - a.stats.timesFooled)[0];
+        const mindReader = [...sorted].sort((a, b) => b.stats.correctMajority - a.stats.correctMajority)[0];
+
+        document.getElementById('host-header-status').textContent = '🎉 Fim de Jogo — Pódio Final!';
+
+        document.getElementById('host-main').innerHTML = `
+          <div class="w-full max-w-5xl text-center animate-pop">
+            <h2 class="font-display text-4xl sm:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-rose-400 to-emerald-300 mb-8">
+              🏆 PÓDIO DA ZOEIRA 🏆
+            </h2>
+
+            <!-- Pódio Visual -->
+            <div class="grid grid-cols-3 gap-3 sm:gap-6 items-end max-w-3xl mx-auto mb-10">
+              ${top3.map((p, i) => {
+                if (!p) return '<div></div>';
+                const rank = i === 1 ? 1 : (i === 0 ? 2 : 3);
+                const heights = { 1: 'h-48 bg-gradient-to-t from-amber-600/40 to-amber-400/30 border-amber-400', 2: 'h-36 bg-slate-500/25 border-slate-400/50', 3: 'h-28 bg-orange-800/30 border-orange-500/40' };
+                const medals = { 1: '🥇', 2: '🥈', 3: '🥉' };
+                return `
+                  <div class="flex flex-col items-center">
+                    <div class="text-5xl sm:text-6xl mb-2">${p.avatar}</div>
+                    <div class="font-display font-black text-lg sm:text-2xl text-white truncate max-w-full">${escapeHtml(p.name)}</div>
+                    <div class="text-amber-300 font-bold mb-2">${p.score} pts</div>
+                    <div class="w-full rounded-t-3xl border-t-2 border-x ${heights[rank]} flex items-center justify-center text-4xl font-black">
+                      ${medals[rank]}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <!-- Prêmios Especiais -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+              <div class="glass rounded-3xl p-5 border border-rose-500/30">
+                <div class="text-3xl mb-1">🎯</div>
+                <div class="text-xs uppercase font-bold text-rose-300 mb-1">Alvo Oficial da Sala</div>
+                <div class="font-display text-xl font-black text-white">${mostTargeted ? `${mostTargeted.avatar} ${escapeHtml(mostTargeted.name)}` : '—'}</div>
+                <div class="text-xs text-slate-400 mt-1">${mostTargeted?.stats.timesTargeted || 0} voto(s) recebidos</div>
+              </div>
+              <div class="glass rounded-3xl p-5 border border-purple-500/30">
+                <div class="text-3xl mb-1">🕵️</div>
+                <div class="text-xs uppercase font-bold text-purple-300 mb-1">Mestre do Disfarce</div>
+                <div class="font-display text-xl font-black text-white">${bestFooler ? `${bestFooler.avatar} ${escapeHtml(bestFooler.name)}` : '—'}</div>
+                <div class="text-xs text-slate-400 mt-1">Enganou ${bestFooler?.stats.timesFooled || 0} pessoa(s)</div>
+              </div>
+              <div class="glass rounded-3xl p-5 border border-emerald-500/30">
+                <div class="text-3xl mb-1">🧠</div>
+                <div class="text-xs uppercase font-bold text-emerald-300 mb-1">Leitor de Mentes</div>
+                <div class="font-display text-xl font-black text-white">${mindReader ? `${mindReader.avatar} ${escapeHtml(mindReader.name)}` : '—'}</div>
+                <div class="text-xs text-slate-400 mt-1">Acertou a maioria ${mindReader?.stats.correctMajority || 0}x</div>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap justify-center gap-4">
+              <button onclick="HostEngine.playAgain()" class="px-8 py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-display text-xl font-black shadow-xl transition">
+                🔄 Jogar Novamente (Mesma Sala)
+              </button>
+              <button onclick="HostEngine.renderLobby()" class="px-8 py-4 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold transition">
+                ⚙️ Voltar ao Lobby
+              </button>
+            </div>
+          </div>
+        `;
+      },
+
+      playAgain() {
+        this.startGame();
+      }
+    };
+
+    /* =========================================================================
+       6. CLIENT CONTROLLER UI (CELULAR)
+       ========================================================================= */
+    const ClientUI = {
+      peer: null,
+      conn: null,
+      roomCode: '',
+      playerId: '',
+      name: '',
+      avatar: AVATARS[0],
+      useJokerNext: false,
+      lastState: null,
+
+      showJoinScreen(prefillRoom = '') {
+        switchView('view-client');
+        document.getElementById('client-room-badge').textContent = prefillRoom || '----';
+        document.getElementById('client-my-name').textContent = 'Entrar na Festa';
+        document.getElementById('client-my-avatar').textContent = this.avatar;
+
+        document.getElementById('client-main').innerHTML = `
+          <div class="glass rounded-3xl p-6 shadow-2xl animate-pop">
+            <h2 class="font-display text-2xl font-black text-white text-center mb-5">📱 Entrar na Sala</h2>
+
+            <div class="space-y-4">
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Código da Sala (4 letras)</label>
+                <input id="join-room-code" type="text" maxlength="4" value="${escapeHtml(prefillRoom)}" placeholder="EX: XMAS" class="w-full px-4 py-3.5 rounded-2xl bg-slate-900 border border-white/15 text-white font-mono text-2xl font-black uppercase text-center tracking-[0.25em] focus:outline-none focus:border-amber-400" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Seu Nome ou Apelido</label>
+                <input id="join-player-name" type="text" maxlength="16" value="${escapeHtml(this.name)}" placeholder="Ex: Tio Beto" class="w-full px-4 py-3.5 rounded-2xl bg-slate-900 border border-white/15 text-white text-lg font-bold focus:outline-none focus:border-amber-400" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-400 mb-2">Escolha seu Avatar</label>
+                <div class="grid grid-cols-8 gap-1.5" id="avatar-picker">
+                  ${AVATARS.map(av => `
+                    <button type="button" onclick="ClientUI.selectAvatar('${av}')" data-av="${av}" class="text-2xl p-1.5 rounded-xl transition ${av === this.avatar ? 'bg-amber-500/40 ring-2 ring-amber-400 scale-110' : 'bg-white/5 hover:bg-white/15'}">
+                      ${av}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+
+              <button onclick="ClientUI.connect()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-display text-xl font-black shadow-xl transition active:scale-95">
+                Entrar na Festa 🎉
+              </button>
+
+              <button onclick="switchView('view-landing')" class="w-full py-2.5 text-sm text-slate-400 hover:text-white transition">
+                ← Voltar ao início
+              </button>
+            </div>
+          </div>
+        `;
+      },
+
+      selectAvatar(av) {
+        this.avatar = av;
+        document.getElementById('client-my-avatar').textContent = av;
+        document.querySelectorAll('#avatar-picker button').forEach(btn => {
+          if (btn.dataset.av === av) {
+            btn.className = 'text-2xl p-1.5 rounded-xl transition bg-amber-500/40 ring-2 ring-amber-400 scale-110';
+          } else {
+            btn.className = 'text-2xl p-1.5 rounded-xl transition bg-white/5 hover:bg-white/15';
+          }
+        });
+      },
+
+      connect(isAutoReconnect = false) {
+        if (!isAutoReconnect) {
+          this.roomCode = (document.getElementById('join-room-code')?.value || '').trim().toUpperCase();
+          this.name = (document.getElementById('join-player-name')?.value || '').trim();
+          if (this.roomCode.length !== 4) return showToast('Digite o código de 4 letras da sala!', 'warn');
+          if (!this.name) return showToast('Digite seu nome ou apelido!', 'warn');
+          if (!this.playerId) this.playerId = 'p_' + Math.random().toString(36).slice(2, 10);
+        }
+
+        // Salvar sessão para reconexão automática
+        sessionStorage.setItem(SESSION_PLAYER_KEY, JSON.stringify({
+          roomCode: this.roomCode,
+          playerId: this.playerId,
+          name: this.name,
+          avatar: this.avatar
+        }));
+
+        switchView('view-client');
+        document.getElementById('client-my-name').textContent = this.name;
+        document.getElementById('client-my-avatar').textContent = this.avatar;
+        document.getElementById('client-room-badge').textContent = this.roomCode;
+
+        document.getElementById('client-main').innerHTML = `
+          <div class="glass rounded-3xl p-8 text-center animate-pop">
+            <div class="text-5xl mb-4 animate-bounce">📡</div>
+            <div class="font-display text-xl font-bold text-white mb-2">Conectando à sala ${this.roomCode}...</div>
+            <p class="text-sm text-slate-400">Certifique-se de que a TV está aberta nesta sala.</p>
+          </div>
+        `;
+
+        if (this.peer) { try { this.peer.destroy(); } catch (e) {} }
+        this.peer = new Peer({ debug: 1 });
+
+        this.peer.on('open', () => {
+          this.conn = this.peer.connect(PEER_PREFIX + this.roomCode, { reliable: true });
+
+          this.conn.on('open', () => {
+            this.conn.send({
+              type: 'JOIN',
+              playerId: this.playerId,
+              name: this.name,
+              avatar: this.avatar
+            });
+          });
+
+          this.conn.on('data', (data) => {
+            if (data.type === 'STATE_SYNC') {
+              this.handleStateSync(data);
+            }
+          });
+
+          this.conn.on('close', () => {
+            showToast('Conexão perdida. Tentando reconectar...', 'warn');
+            setTimeout(() => this.connect(true), 2500);
+          });
+        });
+
+        this.peer.on('error', (err) => {
+          console.error('Peer Client Error:', err);
+          showToast('Não foi possível conectar à sala ' + this.roomCode, 'error');
+          this.showJoinScreen(this.roomCode);
+        });
+      },
+
+      handleStateSync(state) {
+        this.lastState = state;
+        this.useJokerNext = false;
+
+        // Atualizar cabeçalho do jogador
+        document.getElementById('client-my-score').textContent = state.me.score;
+        document.getElementById('client-my-jokers').textContent = state.me.jokers;
+
+        const main = document.getElementById('client-main');
+
+        if (state.phase === 'LOBBY') {
+          main.innerHTML = `
+            <div class="glass rounded-3xl p-8 text-center animate-pop">
+              <div class="text-6xl mb-4">${state.me.avatar}</div>
+              <h2 class="font-display text-3xl font-black text-white mb-2">Você está dentro!</h2>
+              <p class="text-slate-300 mb-6">Olhe para a TV e aguarde o anfitrião começar a partida.</p>
+              <div class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500/20 border border-amber-400/30 text-amber-300 text-sm font-bold">
+                🃏 Você começa com 2 Cartas Coringa (2x)
+              </div>
+            </div>
+          `;
+          return;
+        }
+
+        if (state.phase === 'ROUND_WHO') {
+          if (state.hasVoted) {
+            return this.renderWaiting('Voto registrado! 🗳️', 'Olhe para a TV para ver o resultado.');
+          }
+          this.renderPlayerVoteList('🎯 Quem na sala?', state.currentItem.text, state.players, state.me.jokers, false);
+          return;
+        }
+
+        if (state.phase === 'ROUND_POLL') {
+          if (state.hasVoted) {
+            return this.renderWaiting('Voto registrado! ⚡', 'Olhe para a TV para ver quem ganhou.');
+          }
+          main.innerHTML = `
+            <div class="space-y-4 animate-pop">
+              <div class="glass rounded-2xl p-4 text-center">
+                <div class="text-xs font-bold uppercase text-sky-300 mb-1">⚡ Polêmica</div>
+                <div class="font-display text-lg font-bold text-white">${escapeHtml(state.currentItem.text)}</div>
+              </div>
+              <button onclick="ClientUI.sendVote('A')" class="w-full py-7 px-5 rounded-3xl bg-gradient-to-br from-sky-500 to-sky-600 hover:from-sky-400 hover:to-sky-500 text-white font-display text-2xl font-black shadow-xl active:scale-95 transition">
+                ${escapeHtml(state.currentItem.optA)}
+              </button>
+              <button onclick="ClientUI.sendVote('B')" class="w-full py-7 px-5 rounded-3xl bg-gradient-to-br from-rose-500 to-rose-600 hover:from-rose-400 hover:to-rose-500 text-white font-display text-2xl font-black shadow-xl active:scale-95 transition">
+                ${escapeHtml(state.currentItem.optB)}
+              </button>
+            </div>
+          `;
+          return;
+        }
+
+        if (state.phase === 'CONFESSION_COLLECT') {
+          if (state.hasConfessed) {
+            return this.renderWaiting('Confissão enviada! 🤫', 'Guarde segredo e faça cara de paisagem...');
+          }
+          main.innerHTML = `
+            <div class="glass rounded-3xl p-5 space-y-4 animate-pop">
+              <div class="text-xs font-bold uppercase text-amber-300">🤫 Confissão Secreta</div>
+              <div class="font-display text-lg font-bold text-white">${escapeHtml(state.currentItem.text)}</div>
+              <textarea id="confession-input" rows="4" maxlength="180" placeholder="Escreva sua confissão aqui (máx 180 caracteres)..." class="w-full p-4 rounded-2xl bg-slate-900 border border-white/15 text-white text-base focus:outline-none focus:border-amber-400"></textarea>
+              <button onclick="ClientUI.sendConfession()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-display text-xl font-black shadow-xl active:scale-95 transition">
+                Enviar Confissão 🤫
+              </button>
+            </div>
+          `;
+          return;
+        }
+
+        if (state.phase === 'CONFESSION_VOTE') {
+          if (state.hasVoted) {
+            return this.renderWaiting('Voto registrado! 🕵️', 'Olhe para a TV para descobrir o autor!');
+          }
+          const isAuthor = state.activeConfession?.isAuthor;
+          const title = isAuthor
+            ? '🤫 Essa é a SUA confissão!'
+            : '🕵️ Quem confessou isso?';
+          const subtitle = isAuthor
+            ? 'Faça cara de paisagem e aperte um nome falso só para disfarçar! (Seu voto não conta)'
+            : `“${state.activeConfession?.text || ''}”`;
+          this.renderPlayerVoteList(title, subtitle, state.players, isAuthor ? 0 : state.me.jokers, isAuthor);
+          return;
+        }
+
+        // Fases de Revelação, Placar ou Pódio
+        this.renderWaiting('Olhe para a TV! 📺', 'Acompanhe o resultado e o placar na tela principal.');
+      },
+
+      renderWaiting(title, subtitle) {
+        document.getElementById('client-main').innerHTML = `
+          <div class="glass rounded-3xl p-8 text-center animate-pop">
+            <div class="text-5xl mb-4">👀</div>
+            <h3 class="font-display text-2xl font-black text-white mb-2">${escapeHtml(title)}</h3>
+            <p class="text-slate-300 text-sm">${escapeHtml(subtitle)}</p>
+          </div>
+        `;
+      },
+
+      renderPlayerVoteList(badge, subtitle, players, jokersLeft, isDisguise) {
+        const main = document.getElementById('client-main');
+        main.innerHTML = `
+          <div class="space-y-3 animate-pop">
+            <div class="glass rounded-2xl p-4 text-center ${isDisguise ? 'border-2 border-amber-400 bg-amber-500/15' : ''}">
+              <div class="text-xs font-bold uppercase text-amber-300 mb-1">${escapeHtml(badge)}</div>
+              <div class="font-bold text-white text-sm sm:text-base">${escapeHtml(subtitle)}</div>
+            </div>
+
+            ${jokersLeft > 0 ? `
+              <button id="btn-joker-toggle" onclick="ClientUI.toggleJoker()" class="w-full py-3 px-4 rounded-2xl bg-slate-800/90 border border-amber-400/40 text-amber-300 font-bold text-sm flex items-center justify-center gap-2 transition">
+                <span>🃏</span> Ativar Carta Coringa (2x Pontos) — Restam ${jokersLeft}
+              </button>
+            ` : ''}
+
+            <div class="grid grid-cols-2 gap-2.5">
+              ${players.map(p => `
+                <button onclick="ClientUI.sendVote('${p.id}')" class="glass hover:bg-white/15 active:scale-95 rounded-2xl p-4 flex flex-col items-center justify-center gap-1.5 transition border border-white/10">
+                  <span class="text-4xl">${p.avatar}</span>
+                  <span class="font-bold text-white text-sm truncate max-w-full">${escapeHtml(p.name)}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      },
+
+      toggleJoker() {
+        this.useJokerNext = !this.useJokerNext;
+        const btn = document.getElementById('btn-joker-toggle');
+        if (!btn) return;
+        if (this.useJokerNext) {
+          btn.className = 'w-full py-3 px-4 rounded-2xl bg-amber-500 text-slate-950 font-black text-sm flex items-center justify-center gap-2 transition joker-active';
+          btn.innerHTML = '<span>🃏</span> CORINGA 2x ATIVADO! (Clique no jogador)';
+        } else {
+          btn.className = 'w-full py-3 px-4 rounded-2xl bg-slate-800/90 border border-amber-400/40 text-amber-300 font-bold text-sm flex items-center justify-center gap-2 transition';
+          btn.innerHTML = `<span>🃏</span> Ativar Carta Coringa (2x Pontos) — Restam ${this.lastState.me.jokers}`;
+        }
+      },
+
+      sendVote(choice) {
+        if (!this.conn || !this.conn.open) return showToast('Sem conexão com a TV!', 'error');
+        this.conn.send({
+          type: 'VOTE',
+          playerId: this.playerId,
+          choice,
+          useJoker: this.useJokerNext
+        });
+        this.renderWaiting('Voto enviado! ✅', 'Aguarde os outros jogadores...');
+      },
+
+      sendConfession() {
+        const text = (document.getElementById('confession-input')?.value || '').trim();
+        if (text.length < 4) return showToast('Escreva uma confissão um pouco maior!', 'warn');
+        if (!this.conn || !this.conn.open) return showToast('Sem conexão com a TV!', 'error');
+        this.conn.send({
+          type: 'CONFESSION_SUBMIT',
+          playerId: this.playerId,
+          text
+        });
+        this.renderWaiting('Confissão enviada! 🤫', 'Agora disfarce...');
+      }
+    };
+
+    /* =========================================================================
+       7. INICIALIZAÇÃO AUTOMÁTICA (URL ?room=XXXX & RECONEXÃO)
+       ========================================================================= */
+    window.onload = function () {
+      initSnow();
+
+      const params = new URLSearchParams(window.location.search);
+      const roomParam = (params.get('room') || '').trim().toUpperCase();
+
+      // Verifica se já existe sessão salva para reconexão automática
+      try {
+        const savedSession = sessionStorage.getItem(SESSION_PLAYER_KEY);
+        if (savedSession) {
+          const s = JSON.parse(savedSession);
+          if (s.roomCode && s.playerId && (!roomParam || roomParam === s.roomCode)) {
+            ClientUI.roomCode = s.roomCode;
+            ClientUI.playerId = s.playerId;
+            ClientUI.name = s.name;
+            ClientUI.avatar = s.avatar;
+            ClientUI.connect(true);
+            return;
+          }
+        }
+      } catch (e) {}
+
+      // Se veio pelo QR Code (?room=XXXX), abre direto a tela de Entrar na Sala
+      if (roomParam && roomParam.length === 4) {
+        ClientUI.showJoinScreen(roomParam);
+      }
+    };
+  </script>
+</body>
+</html>
