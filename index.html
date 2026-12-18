@@ -283,294 +283,421 @@
   <!-- ===================================================================== -->
   <script>
     /* =========================================================================
-       1. CONSTANTES, ICE SERVERS, 10 CENÁRIOS TEMÁTICOS & BANCO DE PERGUNTAS
+       1. CONSTANTES, CENÁRIOS TEMÁTICOS & BANCO DE PERGUNTAS (EUROS €)
        ========================================================================= */
-    const PEER_PREFIX = 'evc-natal-';
     const MQTT_BROKER_WSS = 'wss://broker.emqx.io:8084/mqtt';
-    const MQTT_TOPIC_PREFIX = 'evoce/natal/v3/';
-    const STORAGE_KEY = 'evoce_full_natal_db_v3';
-    const PROFILE_KEY = 'evoce_client_profile_v3';
-
-    const PEER_CONFIG = {
-      debug: 0,
-      config: {
-        iceServers: [
-          { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun1.l.google.com:19302' },
-          { urls: 'stun:stun2.l.google.com:19302' },
-          { urls: 'stun:global.stun.twilio.com:3478' }
-        ]
-      }
-    };
+    const MQTT_TOPIC_PREFIX = 'evoce/natal/v2/';
+    const DB_KEY = 'evoce_natal_db_v3_eur';
+    const PROFILE_KEY = 'evoce_natal_profile_v2';
 
     const THEMES = [
       { id: 'natal', name: 'Ceia de Natal', icon: '🎄', color: 'from-rose-600 to-emerald-600' },
-      { id: 'familia', name: 'Família', icon: '👨‍👩‍👧‍👦', color: 'from-amber-500 to-orange-600' },
-      { id: 'ferias', name: 'Férias', icon: '🏖️', color: 'from-sky-500 to-cyan-600' },
-      { id: 'trabalho', name: 'Trabalho', icon: '💼', color: 'from-indigo-500 to-slate-600' },
-      { id: 'escola', name: 'Escola', icon: '🏫', color: 'from-yellow-500 to-amber-600' },
-      { id: 'festa', name: 'Festa', icon: '🍻', color: 'from-purple-600 to-fuchsia-600' },
-      { id: 'namoro', name: 'Namoro', icon: '💘', color: 'from-pink-500 to-rose-600' },
-      { id: 'viagem', name: 'Viagem', icon: '✈️', color: 'from-cyan-500 to-blue-600' },
-      { id: 'acampamento', name: 'Acampamento', icon: '⛺', color: 'from-emerald-600 to-teal-700' },
-      { id: 'caos', name: 'Caos Total', icon: '🔥', color: 'from-red-600 to-orange-600' }
+      { id: 'familia', name: 'Reunião de Família', icon: '🏠', color: 'from-amber-500 to-orange-600' },
+      { id: 'festa', name: 'Open Bar & Madrugada', icon: '🍻', color: 'from-purple-600 to-pink-600' },
+      { id: 'ferias', name: 'Férias & Viagem', icon: '✈️', color: 'from-sky-500 to-indigo-600' },
+      { id: 'namoro', name: 'Contatinhos & Ex', icon: '💘', color: 'from-pink-500 to-rose-600' },
+      { id: 'trabalho', name: 'Firma & Chefia', icon: '💼', color: 'from-slate-600 to-blue-700' },
+      { id: 'escola', name: 'Tempos de Escola', icon: '🎒', color: 'from-yellow-500 to-amber-600' },
+      { id: 'acampamento', name: 'Sobrevivência & Perrengue', icon: '⛺', color: 'from-emerald-600 to-teal-700' },
+      { id: 'dinheiro', name: 'Ostentação & Perrengue', icon: '💶', color: 'from-lime-500 to-emerald-600' },
+      { id: 'caos', name: 'Caos Aleatório', icon: '🔥', color: 'from-red-600 to-amber-500' }
     ];
 
-    const BOT_NAMES = ['Tio do Pavê', 'Prima Sincera', 'Cunhado Folgado', 'Vó Radical'];
+    const BOT_NAMES = ['Tio Pavê', 'Prima Sincera', 'Cunhado DJ', 'Vovó Hacker', 'Amigo Secreto', 'Rena Bêbada'];
+
     const BOT_CONFESSIONS = [
-      'Já fingi que estava dormindo na ceia para não ajudar a lavar a louça.',
-      'Uma vez fiz xixi nas calças de tanto rir e culpei a água da piscina.',
-      'Já dei um presente de amigo secreto que eu mesmo tinha ganhado no ano anterior.',
-      'Mandei print da fofoca para a própria pessoa de quem eu estava falando mal.',
-      'Já inventei uma virose falsa para faltar no trabalho e ir para a praia.',
-      'Já comi o último pedaço de sobremesa escondido e botei a culpa nas crianças.'
+      'Já fingi que a bateria acabou só para não responder uma mensagem da família.',
+      'Uma vez dei um presente reciclado no Amigo Secreto e ninguém percebeu.',
+      'Já comi a sobremesa escondido antes da ceia e culpei o cachorro.',
+      'Já mandei áudio bêbado(a) para a pessoa errada e apaguei tarde demais.',
+      'Já saí de uma festa à francesa sem me despedir de ninguém.',
+      'Já inventei uma dor de barriga para faltar a um almoço de domingo.'
     ];
+
     const BOT_WORD_ANSWERS = [
-      '“Eu juro que não bebi tanto!”',
-      '“Quem mandou mexer no meu celular?”',
-      '“Calma gente, foram só 50 € de prejuízo!”',
-      '“O Manual de Sobrevivência do Caos”',
-      '“Socorro, preciso de café e Wi-Fi!”',
-      '“Não fui eu, foi o Tio do Pavê!”'
+      '“Eu não estava bêbado(a), era só o vinho quente!”',
+      '“Me segura que eu vou mandar mensagem pro ex!”',
+      '“Por 50 € eu até faço, mas não filma!”',
+      '“Se der errado, a culpa foi do Papai Noel.”',
+      '“Só mais uma taça e eu vou dormir, juro!”',
+      '“Alguém viu onde eu deixei a minha dignidade?”'
     ];
 
     const DEFAULT_DB = {
       who: [
-        { id: 'w1', theme: 'festa', level: 'zoeira', active: true, text: 'Quem da sala tem mais chances de ser preso(a) no próximo ano?' },
-        { id: 'w2', theme: 'natal', level: 'zoeira', active: true, text: 'Quem vai dar PT primeiro na ceia de Natal ou no Réveillon?' },
-        { id: 'w3', theme: 'namoro', level: 'zoeira', active: true, text: 'Quem mandaria mensagem pro(a) ex depois da segunda taça de espumante?' },
-        { id: 'w4', theme: 'caos', level: 'zoeira', active: true, text: 'Quem tem o histórico do navegador mais suspeito desta sala?' },
-        { id: 'w5', theme: 'familia', level: 'leve', active: true, text: 'Quem desaparece misteriosamente na exata hora de lavar a louça?' },
-        { id: 'w6', theme: 'trabalho', level: 'leve', active: true, text: 'Quem manda áudio de 7 minutos que ninguém tem coragem de ouvir?' },
-        { id: 'w7', theme: 'familia', level: 'leve', active: true, text: 'Quem toparia fazer uma tatuagem ridícula por 100 €?' },
-        { id: 'w8', theme: 'caos', level: 'leve', active: true, text: 'Quem sobreviveria MENOS de 24 horas num apocalipse zumbi?' },
-        { id: 'w9', theme: 'viagem', level: 'zoeira', active: true, text: 'Quem perderia o voo porque ficou tomando cerveja no aeroporto?' },
-        { id: 'w10', theme: 'escola', level: 'leve', active: true, text: 'Quem colava na prova com a maior cara de pau da turma?' },
-        { id: 'w11', theme: 'acampamento', level: 'leve', active: true, text: 'Quem ia reclamar de mosquito e pedir delivery no meio da floresta?' },
-        { id: 'w12', theme: 'familia', level: 'zoeira', active: true, text: 'Quem gastaria 1.000 € em besteiras na internet em menos de 1 hora?' }
+        { id: 'who-1', text: 'Quem desta sala tem mais chances de passar uma noite na esquadra no próximo ano?', theme: 'caos', level: 'zoeira', active: true },
+        { id: 'who-2', text: 'Quem aqui toparia comer um inseto frito por apenas 20 €?', theme: 'dinheiro', level: 'zoeira', active: true },
+        { id: 'who-3', text: 'Quem tem mais chance de mandar mensagem para o(a) ex hoje depois da meia-noite?', theme: 'namoro', level: 'zoeira', active: true },
+        { id: 'who-4', text: 'Quem aqui faz cara de fofo(a) mas é a pessoa mais fofoqueira da sala?', theme: 'familia', level: 'zoeira', active: true },
+        { id: 'who-5', text: 'Quem vai dar PT (passar mal de beber) primeiro na virada do ano?', theme: 'festa', level: 'zoeira', active: true },
+        { id: 'who-6', text: 'Quem aqui seria o(a) primeiro(a) a ser eliminado(a) num apocalipse zumbi?', theme: 'acampamento', level: 'leve', active: true },
+        { id: 'who-7', text: 'Quem tem mais chance de gastar 500 € em besteira na internet às 3h da manhã?', theme: 'dinheiro', level: 'zoeira', active: true },
+        { id: 'who-8', text: 'Quem aqui finge que gostou do presente de Natal melhor do que um ator de Oscar?', theme: 'natal', level: 'leve', active: true },
+        { id: 'who-9', text: 'Quem nesta sala já tem o histórico do navegador mais perigoso de abrir na TV?', theme: 'caos', level: 'zoeira', active: true },
+        { id: 'who-10', text: 'Quem aqui largaria tudo para virar influencer duvidoso no TikTok?', theme: 'trabalho', level: 'zoeira', active: true }
       ],
       poll: [
-        { id: 'p1', theme: 'natal', level: 'leve', active: true, text: 'Uva passa no arroz de Natal:', optA: 'Patrimônio culinário 🍇', optB: 'Crime hediondo 🚫' },
-        { id: 'p2', theme: 'natal', level: 'zoeira', active: true, text: 'Você já fingiu que amou um presente e passou adiante?', optA: 'Economia circular ♻️', optB: 'Jamais fiz isso 👼' },
-        { id: 'p3', theme: 'namoro', level: 'zoeira', active: true, text: 'Já deu aquela "olhadinha" no celular do(a) parceiro(a) sem ele(a) ver?', optA: 'Quem nunca? 👀', optB: 'Confiança 100% 🔒' },
-        { id: 'p4', theme: 'trabalho', level: 'zoeira', active: true, text: 'Já inventou doença ou problema na internet para matar trabalho?', optA: 'Várias vezes 😅', optB: 'Funcionário modelo 🏆' },
-        { id: 'p5', theme: 'ferias', level: 'leve', active: true, text: 'Pizza com abacaxi:', optA: 'Delícia agridoce 🍍', optB: 'Pecado mortal 🔥' },
-        { id: 'p6', theme: 'caos', level: 'zoeira', active: true, text: 'Já mandou mensagem falando mal de alguém no grupo errado?', optA: 'Sim, quase morri 💀', optB: 'Ainda não 🙏' },
-        { id: 'p7', theme: 'natal', level: 'leve', active: true, text: 'Você prefere ganhar no Natal:', optA: 'Uma nota de 50 € 💶', optB: 'Presente surpresa 🎁' },
-        { id: 'p8', theme: 'familia', level: 'leve', active: true, text: 'Dormir de meia no frio:', optA: 'Conforto supremo 🧦', optB: 'Agonia pura 🦶' }
+        { id: 'poll-1', text: 'Uva-passa no arroz e na salada de Natal:', optA: 'Amo, taca mais! 🍇', optB: 'Crime inafiançável! 🚫', theme: 'natal', level: 'leve', active: true },
+        { id: 'poll-2', text: 'Você aceitaria 1.000 € para ficar 1 mês inteiro sem celular?', optA: 'Fácil, manda o IBAN! 💶', optB: 'Nem pensar, surtava! 📱', theme: 'dinheiro', level: 'leve', active: true },
+        { id: 'poll-3', text: 'Xixi no banho:', optA: 'Quem diz que não faz, mente! 🚿', optB: 'Nunca fiz, que nojo! 🙅', theme: 'caos', level: 'zoeira', active: true },
+        { id: 'poll-4', text: 'Stalkear o(a) ex com conta fake:', optA: 'Já fiz / Faria 👀', optB: 'Zero paciência 💅', theme: 'namoro', level: 'zoeira', active: true },
+        { id: 'poll-5', text: 'Pizza com abacaxi (havaiana):', optA: 'Delícia incompreendida 🍍', optB: 'Ofensa à Itália 🍕', theme: 'festa', level: 'leve', active: true },
+        { id: 'poll-6', text: 'Dormir de meia no inverno:', optA: 'Obrigatório, pé gelado não! 🧦', optB: 'Sufocante, jamais! 🦶', theme: 'familia', level: 'leve', active: true },
+        { id: 'poll-7', text: 'Reutilizar um presente que ganhou e dar para outra pessoa:', optA: 'Economia circular ♻️', optB: 'Falta de respeito! 🎁', theme: 'natal', level: 'zoeira', active: true }
       ],
       confession: [
-        { id: 'c1', theme: 'caos', level: 'zoeira', active: true, text: 'Conte algo inusitado ou vergonhoso que já te aconteceu (ex: "Já fiz xixi nas calças...").' },
-        { id: 'c2', theme: 'trabalho', level: 'zoeira', active: true, text: 'Qual foi a maior mentira que você já contou para escapar de um rolê ou do trabalho?' },
-        { id: 'c3', theme: 'natal', level: 'leve', active: true, text: 'Qual foi o pior presente que você já ganhou e teve que fingir que amou?' },
-        { id: 'c4', theme: 'namoro', level: 'zoeira', active: true, text: 'Conte o maior mico que você já pagou tentando impressionar alguém.' }
+        { id: 'conf-1', text: 'Conte algo inusitado ou vergonhoso que já aconteceu com você (ex: fazer xixi nas calças, cair em público, etc.):', theme: 'caos', level: 'zoeira', active: true },
+        { id: 'conf-2', text: 'Qual foi a maior mentira que você já contou para escapar de um compromisso ou trabalho?', theme: 'trabalho', level: 'zoeira', active: true },
+        { id: 'conf-3', text: 'Conte o maior mico que você já pagou tentando flertar ou impressionar alguém:', theme: 'namoro', level: 'zoeira', active: true },
+        { id: 'conf-4', text: 'Qual foi a compra mais inútil em que você já desperdiçou dinheiro (em €)?', theme: 'dinheiro', level: 'leve', active: true },
+        { id: 'conf-5', text: 'Conte um segredo de Natal ou de família que quase ninguém aqui sabe:', theme: 'natal', level: 'zoeira', active: true }
       ],
       word: [
-        { id: 'wd1', theme: 'caos', level: 'zoeira', active: true, text: 'Qual seria o título da autobiografia proibida de [NOME]?' },
-        { id: 'wd2', theme: 'familia', level: 'leve', active: true, text: 'O que [NOME] gritaria se ficasse preso(a) no elevador por 5 horas?' },
-        { id: 'wd3', theme: 'natal', level: 'zoeira', active: true, text: 'Qual seria a desculpa esfarrapada de [NOME] para não levar sobremesa na ceia?' },
-        { id: 'wd4', theme: 'caos', level: 'leve', active: true, text: 'Qual seria a única coisa inútil que [NOME] salvaria no fim do mundo?' },
-        { id: 'wd5', theme: 'namoro', level: 'zoeira', active: true, text: 'Qual frase estaria na bio secreta do Tinder de [NOME]?' }
+        { id: 'word-1', text: 'Qual seria o título da autobiografia proibida de [NOME]?', theme: 'caos', level: 'zoeira', active: true },
+        { id: 'word-2', text: 'O que [NOME] gritaria se ganhasse 100.000 € na raspadinha agora?', theme: 'dinheiro', level: 'leve', active: true },
+        { id: 'word-3', text: 'Qual foi a última coisa suspeita que [NOME] pesquisou no Google?', theme: 'festa', level: 'zoeira', active: true },
+        { id: 'word-4', text: 'O que [NOME] diria para o Papai Noel justificando por que merece presente este ano?', theme: 'natal', level: 'leve', active: true },
+        { id: 'word-5', text: 'Se [NOME] criasse um curso online duvidoso por 99 €, qual seria o tema?', theme: 'trabalho', level: 'zoeira', active: true }
       ],
       draw: [
-        { id: 'dr1', theme: 'festa', level: 'zoeira', active: true, text: 'Desenhe a tatuagem que [NOME] faria bêbado(a) às 4h da manhã!' },
-        { id: 'dr2', theme: 'caos', level: 'zoeira', active: true, text: 'Desenhe o disfarce de [NOME] fugindo da polícia!' },
-        { id: 'dr3', theme: 'natal', level: 'leve', active: true, text: 'Transforme [NOME] no Papai Noel mais suspeito do bairro!' },
-        { id: 'dr4', theme: 'ferias', level: 'leve', active: true, text: 'Desenhe o look de praia mais brega possível em [NOME]!' }
+        { id: 'draw-1', text: 'Desenhe a tatuagem que [NOME] faria bêbado(a) às 4h da manhã!', theme: 'festa', level: 'zoeira', active: true },
+        { id: 'draw-2', text: 'Faça uma reforma radical no visual de [NOME] para a ceia de Natal!', theme: 'natal', level: 'leve', active: true },
+        { id: 'draw-3', text: 'Desenhe o disfarce secreto de [NOME] fugindo da polícia!', theme: 'caos', level: 'zoeira', active: true },
+        { id: 'draw-4', text: 'Desenhe o que passa na cabeça de [NOME] durante uma reunião chata!', theme: 'trabalho', level: 'leve', active: true }
       ],
       photo: [
-        { id: 'ph1', theme: 'natal', level: 'leve', active: true, text: 'Faça a cara de quem abriu o amigo secreto e ganhou uma meia furada!' },
-        { id: 'ph2', theme: 'festa', level: 'zoeira', active: true, text: 'Faça sua melhor pose de capa de revista de fofoca depois de um escândalo!' },
-        { id: 'ph3', theme: 'viagem', level: 'leve', active: true, text: 'Faça a cara de quem viu a conta do restaurante em 200 €!' },
-        { id: 'ph4', theme: 'namoro', level: 'zoeira', active: true, text: 'Faça sua cara de "estou fingindo que não vi a mensagem no WhatsApp"!' }
+        { id: 'photo-1', text: 'Faça a cara de quem abriu o presente de Natal e ganhou um par de meias!', theme: 'natal', level: 'leve', active: true },
+        { id: 'photo-2', text: 'Faça a sua melhor cara de “não fui eu que soltei esse pum”!', theme: 'caos', level: 'zoeira', active: true },
+        { id: 'photo-3', text: 'Faça pose de capa de revista de fofoca sendo flagrado(a) pelos paparazzi!', theme: 'festa', level: 'zoeira', active: true },
+        { id: 'photo-4', text: 'Faça a cara de quem acabou de olhar o extrato bancário depois do Natal!', theme: 'dinheiro', level: 'zoeira', active: true }
       ],
       finale: [
-        { id: 'fn1', theme: 'natal', level: 'zoeira', active: true, text: 'Papai Noel demitido por justa causa' },
-        { id: 'fn2', theme: 'trabalho', level: 'zoeira', active: true, text: 'Coach quântico da ceia de Natal' },
-        { id: 'fn3', theme: 'namoro', level: 'zoeira', active: true, text: 'Vilão(ã) dramático(a) de novela mexicana' },
-        { id: 'fn4', theme: 'caos', level: 'leve', active: true, text: 'Super-herói de baixo orçamento da firma' },
-        { id: 'fn5', theme: 'festa', level: 'zoeira', active: true, text: 'Cantor(a) de sertanejo sofrência às 5h da manhã' },
-        { id: 'fn6', theme: 'escola', level: 'leve', active: true, text: 'Alien tentando disfarçar que é humano na festa' }
+        { id: 'fin-1', text: 'Papai Noel demitido por justa causa', theme: 'natal', level: 'zoeira', active: true },
+        { id: 'fin-2', text: 'DJ de festa da firma às 5h da manhã', theme: 'festa', level: 'zoeira', active: true },
+        { id: 'fin-3', text: 'Vilão(ã) de novela mexicana', theme: 'caos', level: 'zoeira', active: true },
+        { id: 'fin-4', text: 'Turista perdido(a) com queimadura de sol', theme: 'ferias', level: 'leve', active: true },
+        { id: 'fin-5', text: 'Chef desesperado porque o peru queimou', theme: 'natal', level: 'leve', active: true },
+        { id: 'fin-6', text: 'Milionário(a) excêntrico(a) de férias em Ibiza', theme: 'dinheiro', level: 'zoeira', active: true }
       ]
     };
 
     function loadDB() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+        const raw = localStorage.getItem(DB_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed.who && parsed.poll && parsed.confession && parsed.word && parsed.draw && parsed.photo && parsed.finale) {
-            return parsed;
-          }
+          return { ...JSON.parse(JSON.stringify(DEFAULT_DB)), ...parsed };
         }
       } catch (e) {}
       return JSON.parse(JSON.stringify(DEFAULT_DB));
     }
-    function saveDB(db) {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) {}
+
+    function saveDB(data) {
+      try { localStorage.setItem(DB_KEY, JSON.stringify(data)); } catch (e) {}
     }
+
     let DB = loadDB();
 
     /* =========================================================================
-       2. UTILITÁRIOS GERAIS (UI, TOAST, CONFIRM, NEVE)
+       2. UTILITÁRIOS DE UI (ESCAPE, VIEWS, TOAST, MODAL DE CONFIRMAÇÃO, NEVE)
        ========================================================================= */
-    function esc(s) {
-      if (s === null || s === undefined) return '';
-      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+    function esc(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
-    function showToast(msg, type = 'info') {
-      const c = document.getElementById('toast-container');
-      const cls = {
-        info: 'bg-slate-800/95 border-slate-600 text-white',
-        success: 'bg-emerald-900/95 border-emerald-500/60 text-emerald-100',
-        error: 'bg-rose-900/95 border-rose-500/60 text-rose-100',
-        warn: 'bg-amber-900/95 border-amber-500/60 text-amber-100'
-      }[type] || 'bg-slate-800/95 border-slate-600 text-white';
+    function switchView(viewId) {
+      ['view-landing', 'view-host', 'view-client'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (id === viewId) {
+          el.classList.remove('hidden');
+        } else {
+          el.classList.add('hidden');
+        }
+      });
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const styles = {
+        success: 'bg-emerald-600/95 border-emerald-300/40 text-white',
+        warn: 'bg-amber-500/95 border-amber-200/50 text-slate-950',
+        error: 'bg-rose-600/95 border-rose-300/40 text-white',
+        info: 'bg-slate-800/95 border-white/20 text-white'
+      };
       const el = document.createElement('div');
-      el.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-xl text-sm font-semibold animate-pop ${cls}`;
-      el.textContent = msg;
-      c.appendChild(el);
+      el.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-xl text-sm font-bold animate-pop ${styles[type] || styles.info}`;
+      el.textContent = message;
+      container.appendChild(el);
       setTimeout(() => {
+        el.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
         el.style.opacity = '0';
-        el.style.transition = 'opacity 0.3s';
-        setTimeout(() => el.remove(), 300);
-      }, 3000);
+        el.style.transform = 'translateY(-8px)';
+        setTimeout(() => el.remove(), 320);
+      }, 3200);
     }
 
+    let _confirmOkHandler = null;
     function showConfirm(title, message, onOk) {
-      const m = document.getElementById('confirm-modal');
-      document.getElementById('confirm-title').textContent = title;
-      document.getElementById('confirm-message').textContent = message;
-      m.classList.remove('hidden');
-      m.classList.add('flex');
-      const close = () => { m.classList.add('hidden'); m.classList.remove('flex'); };
-      document.getElementById('confirm-cancel').onclick = close;
-      document.getElementById('confirm-ok').onclick = () => { close(); onOk(); };
+      const modal = document.getElementById('confirm-modal');
+      const titleEl = document.getElementById('confirm-title');
+      const msgEl = document.getElementById('confirm-message');
+      const okBtn = document.getElementById('confirm-ok');
+      const cancelBtn = document.getElementById('confirm-cancel');
+      if (!modal) {
+        if (typeof onOk === 'function') onOk();
+        return;
+      }
+      titleEl.textContent = title || 'Confirmar';
+      msgEl.textContent = message || '';
+      _confirmOkHandler = onOk;
+
+      const close = () => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      };
+      cancelBtn.onclick = close;
+      okBtn.onclick = () => {
+        close();
+        if (typeof _confirmOkHandler === 'function') _confirmOkHandler();
+      };
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
     }
 
-    function switchView(id) {
-      ['view-landing', 'view-host', 'view-client'].forEach(v => document.getElementById(v).classList.add('hidden'));
-      document.getElementById(id).classList.remove('hidden');
-    }
-
-    let snowOn = true;
+    let snowEnabled = true;
     function initSnow() {
-      const c = document.getElementById('snow-container');
-      c.innerHTML = '';
-      if (!snowOn) return;
-      for (let i = 0; i < 22; i++) {
-        const f = document.createElement('div');
-        f.className = 'snowflake';
-        f.textContent = ['❄', '❅', '•'][i % 3];
-        f.style.left = Math.random() * 100 + 'vw';
-        f.style.fontSize = (8 + Math.random() * 12) + 'px';
-        f.style.animationDuration = (9 + Math.random() * 11) + 's';
-        f.style.animationDelay = (-Math.random() * 15) + 's';
-        c.appendChild(f);
+      const container = document.getElementById('snow-container');
+      if (!container) return;
+      container.innerHTML = '';
+      if (!snowEnabled) return;
+      const flakes = ['❄️', '❅', '❆', '•'];
+      for (let i = 0; i < 26; i++) {
+        const span = document.createElement('span');
+        span.className = 'snowflake';
+        span.textContent = flakes[i % flakes.length];
+        span.style.left = Math.random() * 100 + 'vw';
+        span.style.fontSize = (10 + Math.random() * 14) + 'px';
+        span.style.animationDuration = (7 + Math.random() * 10) + 's';
+        span.style.animationDelay = (-Math.random() * 12) + 's';
+        container.appendChild(span);
       }
     }
+
     function toggleSnow() {
-      snowOn = !snowOn;
-      const b = document.getElementById('btn-snow-toggle');
-      if (b) b.textContent = snowOn ? '❄️ Neve: Ligada' : '❄️ Neve: Desligada';
+      snowEnabled = !snowEnabled;
+      const btn = document.getElementById('btn-snow-toggle');
+      if (btn) btn.textContent = snowEnabled ? '❄️ Neve: Ligada' : '❄️ Neve: Desligada';
       initSnow();
     }
 
     /* =========================================================================
-       3. AUDIO ENGINE (WEB AUDIO API SINTETIZADO)
+       3. AUDIO ENGINE (SINTETIZADOR WEB AUDIO API — ZERO URLS EXTERNAS)
        ========================================================================= */
     const AudioEngine = {
       ctx: null,
       muted: false,
+
       ensure() {
-        if (!this.ctx) {
-          const AC = window.AudioContext || window.webkitAudioContext;
-          if (AC) this.ctx = new AC();
-        }
-        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+        try {
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) this.ctx = new AC();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        } catch (e) {}
       },
+
       toggleMute() {
         this.muted = !this.muted;
-        const b = document.getElementById('btn-mute');
-        if (b) b.textContent = this.muted ? '🔇' : '🔊';
+        const btn = document.getElementById('btn-mute');
+        if (btn) btn.textContent = this.muted ? '🔇' : '🔊';
       },
-      tone(freq, dur, type = 'sine', vol = 0.14, delay = 0) {
+
+      beep(freq = 440, dur = 0.12, type = 'sine', vol = 0.14, delay = 0) {
         if (this.muted) return;
+        this.ensure();
+        if (!this.ctx) return;
         try {
-          this.ensure();
-          if (!this.ctx) return;
           const now = this.ctx.currentTime + delay;
           const osc = this.ctx.createOscillator();
           const gain = this.ctx.createGain();
           osc.type = type;
           osc.frequency.setValueAtTime(freq, now);
-          gain.gain.setValueAtTime(vol, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(vol, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
           osc.connect(gain);
           gain.connect(this.ctx.destination);
           osc.start(now);
-          osc.stop(now + dur);
+          osc.stop(now + dur + 0.02);
         } catch (e) {}
       },
-      playJoin() { this.tone(523, 0.1, 'triangle', 0.15, 0); this.tone(659, 0.16, 'triangle', 0.15, 0.08); },
-      playVote() { this.tone(760, 0.08, 'sine', 0.12, 0); },
-      playTick() { this.tone(920, 0.06, 'square', 0.06, 0); },
-      playCamera() { this.tone(1400, 0.04, 'sawtooth', 0.1, 0); this.tone(420, 0.08, 'triangle', 0.12, 0.04); },
-      playJoker() { this.tone(880, 0.1, 'sine', 0.14, 0); this.tone(1174, 0.12, 'sine', 0.14, 0.08); this.tone(1568, 0.25, 'triangle', 0.16, 0.16); },
+
+      playJoin() {
+        this.beep(523.25, 0.10, 'triangle', 0.14, 0);
+        this.beep(659.25, 0.12, 'triangle', 0.14, 0.09);
+        this.beep(783.99, 0.18, 'triangle', 0.16, 0.18);
+      },
+
+      playVote() {
+        this.beep(660, 0.08, 'sine', 0.12, 0);
+        this.beep(880, 0.10, 'sine', 0.12, 0.07);
+      },
+
+      playJoker() {
+        this.beep(587.33, 0.10, 'sawtooth', 0.10, 0);
+        this.beep(880, 0.10, 'sawtooth', 0.10, 0.08);
+        this.beep(1174.66, 0.22, 'triangle', 0.15, 0.16);
+      },
+
+      playTick() {
+        this.beep(980, 0.05, 'square', 0.07, 0);
+      },
+
+      playReveal() {
+        this.beep(392, 0.12, 'triangle', 0.14, 0);
+        this.beep(523.25, 0.12, 'triangle', 0.14, 0.10);
+        this.beep(659.25, 0.22, 'triangle', 0.16, 0.20);
+      },
+
       playConsensus() {
-        [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.24, 'triangle', 0.18, i * 0.09));
-        this.tone(1046, 0.6, 'sine', 0.2, 0.4);
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          this.beep(f, 0.22, 'triangle', 0.16, i * 0.09);
+        });
       },
+
       playAnarchy() {
-        this.tone(311, 0.22, 'sawtooth', 0.14, 0);
-        this.tone(293, 0.22, 'sawtooth', 0.14, 0.24);
-        this.tone(277, 0.22, 'sawtooth', 0.14, 0.48);
-        this.tone(246, 0.55, 'sawtooth', 0.16, 0.72);
+        // Trombone cômico descendente
+        this.beep(311.13, 0.22, 'sawtooth', 0.10, 0);
+        this.beep(293.66, 0.22, 'sawtooth', 0.10, 0.22);
+        this.beep(277.18, 0.22, 'sawtooth', 0.10, 0.44);
+        this.beep(261.63, 0.45, 'sawtooth', 0.10, 0.66);
       },
-      playReveal() { this.tone(440, 0.12, 'triangle', 0.15, 0); this.tone(587, 0.14, 'triangle', 0.16, 0.1); this.tone(784, 0.3, 'triangle', 0.18, 0.2); },
-      playWin() { [523, 659, 784, 1046, 1318].forEach((f, i) => this.tone(f, 0.3, 'triangle', 0.18, i * 0.11)); }
+
+      playWin() {
+        const notes = [523.25, 659.25, 783.99, 659.25, 1046.5];
+        notes.forEach((f, i) => this.beep(f, 0.22, 'triangle', 0.16, i * 0.12));
+      },
+
+      playCamera() {
+        this.beep(1400, 0.04, 'square', 0.09, 0);
+        this.beep(700, 0.06, 'sine', 0.08, 0.05);
+      }
     };
 
     /* =========================================================================
-       4. AVATAR & CANVAS GENERATOR (SELFIE <= 240px, DESENHO <= 480x360)
+       4. AVATAR & CANVAS GENERATOR (AVATARES NÍTIDOS + DESENHOS 480x360)
        ========================================================================= */
     const AvatarEngine = {
-      SIZE: 240,
+      SIZE: 256,
       DRAW_W: 480,
       DRAW_H: 360,
 
-      generateFunAvatar(seedText = 'Natal', emoji = null) {
+      PRESETS: [
+        { name: 'Papai Noel', emoji: '🎅', bg1: '#E11D48', bg2: '#991B1B', ring: '#FDE047', deco: '❄️' },
+        { name: 'Mamãe Noel', emoji: '🤶', bg1: '#EC4899', bg2: '#9D174D', ring: '#F9A8D4', deco: '✨' },
+        { name: 'Diabinho', emoji: '😈', bg1: '#7C3AED', bg2: '#4C1D95', ring: '#F43F5E', deco: '🔥' },
+        { name: 'Palhaço', emoji: '🤡', bg1: '#F97316', bg2: '#B45309', ring: '#FDE047', deco: '🎉' },
+        { name: 'Cervejeiro', emoji: '🍺', bg1: '#EAB308', bg2: '#A16207', ring: '#FEF08A', deco: '🍻' },
+        { name: 'Rena Louca', emoji: '🦌', bg1: '#10B981', bg2: '#065F46', ring: '#6EE7B7', deco: '🎄' },
+        { name: 'Alien', emoji: '👽', bg1: '#06B6D4', bg2: '#155E75', ring: '#67E8F9', deco: '🛸' },
+        { name: 'Rei/Rainha', emoji: '😎', bg1: '#2563EB', bg2: '#1E3A8A', ring: '#FACC15', deco: '👑' },
+        { name: 'Raposa', emoji: '🦊', bg1: '#EA580C', bg2: '#7C2D12', ring: '#FDBA74', deco: '⭐' },
+        { name: 'Unicórnio', emoji: '🦄', bg1: '#D946EF', bg2: '#701A75', ring: '#F5D0FE', deco: '🌈' },
+        { name: 'Festeiro', emoji: '🥳', bg1: '#14B8A6', bg2: '#115E59', ring: '#FDE047', deco: '🎊' },
+        { name: 'Robô', emoji: '🤖', bg1: '#6366F1', bg2: '#312E81', ring: '#A5B4FC', deco: '⚡' }
+      ],
+
+      generatePresetAvatar(presetIndex = 0) {
+        const p = this.PRESETS[Math.abs(presetIndex) % this.PRESETS.length];
+        return this.renderIllustratedAvatar(p);
+      },
+
+      generateFunAvatar(seedText = 'Natal', customEmoji = null) {
+        const idx = Math.abs([...String(seedText)].reduce((a, ch) => a + ch.charCodeAt(0), 0)) % this.PRESETS.length;
+        const base = this.PRESETS[idx];
+        return this.renderIllustratedAvatar({
+          ...base,
+          emoji: customEmoji || base.emoji
+        });
+      },
+
+      renderIllustratedAvatar(cfg) {
         const c = document.createElement('canvas');
         c.width = this.SIZE;
         c.height = this.SIZE;
         const ctx = c.getContext('2d');
+        const S = this.SIZE;
 
-        const palettes = [
-          ['#E11D48', '#F59E0B'], ['#10B981', '#0EA5E9'], ['#8B5CF6', '#EC4899'],
-          ['#F97316', '#EAB308'], ['#06B6D4', '#3B82F6'], ['#EC4899', '#F43F5E']
-        ];
-        const idx = Math.abs([...seedText].reduce((a, ch) => a + ch.charCodeAt(0), 0)) % palettes.length;
-        const [c1, c2] = palettes[idx];
+        // Fundo radial vibrante com ótimo contraste
+        const bg = ctx.createRadialGradient(S * 0.5, S * 0.38, S * 0.08, S * 0.5, S * 0.5, S * 0.72);
+        bg.addColorStop(0, cfg.bg1);
+        bg.addColorStop(1, cfg.bg2);
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, S, S);
 
-        const g = ctx.createLinearGradient(0, 0, this.SIZE, this.SIZE);
-        g.addColorStop(0, c1);
-        g.addColorStop(1, c2);
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, this.SIZE, this.SIZE);
+        // Raios sutis estilo HQ para destacar o personagem
+        ctx.save();
+        ctx.translate(S / 2, S / 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        for (let i = 0; i < 12; i++) {
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, S * 0.8, (i * Math.PI) / 6, (i * Math.PI) / 6 + 0.18);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
 
-        ctx.fillStyle = 'rgba(255,255,255,0.14)';
-        ctx.beginPath(); ctx.arc(45, 45, 38, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(200, 195, 52, 0, Math.PI * 2); ctx.fill();
+        // Medalhão central claro atrás do personagem para máxima leitura na TV
+        ctx.save();
+        ctx.fillStyle = 'rgba(255,255,255,0.20)';
+        ctx.strokeStyle = cfg.ring || '#FDE047';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.arc(S / 2, S / 2 + 4, S * 0.39, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
 
-        const faces = ['🎅', '🤶', '😈', '🤡', '🍺', '🦌', '👽', '🦊', '👑', '🔥', '🦄', '🥂'];
-        const chosen = emoji || faces[idx % faces.length];
-        ctx.font = '120px serif';
+        // Decoração de canto superior
+        if (cfg.deco) {
+          ctx.save();
+          ctx.font = '38px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.shadowColor = 'rgba(0,0,0,0.45)';
+          ctx.shadowBlur = 8;
+          ctx.fillText(cfg.deco, S * 0.82, S * 0.19);
+          ctx.restore();
+        }
+
+        // Personagem principal grande e bem recortado com sombra
+        ctx.save();
+        ctx.font = '144px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(chosen, this.SIZE / 2, this.SIZE / 2 + 8);
+        ctx.shadowColor = 'rgba(0,0,0,0.50)';
+        ctx.shadowBlur = 14;
+        ctx.shadowOffsetY = 6;
+        ctx.fillText(cfg.emoji || '🎅', S / 2, S / 2 + 10);
+        ctx.restore();
 
-        return c.toDataURL('image/jpeg', 0.55);
+        // Moldura externa sutil
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(3, 3, S - 6, S - 6);
+
+        return c.toDataURL('image/jpeg', 0.72);
       },
 
       applyFilter(canvas, filterName) {
@@ -580,71 +707,64 @@
         if (filterName === 'natal') {
           ctx.fillStyle = '#DC2626';
           ctx.beginPath();
-          ctx.moveTo(w * 0.18, h * 0.28);
-          ctx.quadraticCurveTo(w * 0.5, -h * 0.05, w * 0.85, h * 0.28);
+          ctx.moveTo(w * 0.16, h * 0.28);
+          ctx.quadraticCurveTo(w * 0.5, -h * 0.06, w * 0.86, h * 0.28);
           ctx.closePath();
           ctx.fill();
           ctx.fillStyle = '#FFFFFF';
           ctx.beginPath();
-          if (ctx.roundRect) {
-            ctx.roundRect(w * 0.14, h * 0.23, w * 0.72, h * 0.09, 12);
-          } else {
-            ctx.rect(w * 0.14, h * 0.23, w * 0.72, h * 0.09);
-          }
+          if (ctx.roundRect) ctx.roundRect(w * 0.13, h * 0.23, w * 0.74, h * 0.09, 12);
+          else ctx.rect(w * 0.13, h * 0.23, w * 0.74, h * 0.09);
           ctx.fill();
-          ctx.beginPath(); ctx.arc(w * 0.84, h * 0.24, 14, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = 'rgba(255,255,255,0.92)';
-          ctx.beginPath();
-          ctx.arc(w * 0.5, h * 0.92, w * 0.32, Math.PI, 0, false);
-          ctx.fill();
+          ctx.beginPath(); ctx.arc(w * 0.85, h * 0.24, 15, 0, Math.PI * 2); ctx.fill();
         } else if (filterName === 'olhao') {
           ctx.fillStyle = '#FFFFFF';
           ctx.strokeStyle = '#0F172A';
-          ctx.lineWidth = 3;
-          ctx.beginPath(); ctx.arc(w * 0.36, h * 0.44, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.beginPath(); ctx.arc(w * 0.64, h * 0.44, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.arc(w * 0.36, h * 0.44, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.arc(w * 0.64, h * 0.44, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
           ctx.fillStyle = '#0F172A';
-          ctx.beginPath(); ctx.arc(w * 0.39, h * 0.45, 9, 0, Math.PI * 2); ctx.fill();
-          ctx.beginPath(); ctx.arc(w * 0.61, h * 0.45, 9, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(w * 0.39, h * 0.45, 10, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(w * 0.61, h * 0.45, 10, 0, Math.PI * 2); ctx.fill();
         } else if (filterName === 'pixel') {
           const small = document.createElement('canvas');
-          small.width = 24; small.height = 24;
+          small.width = 28; small.height = 28;
           const sctx = small.getContext('2d');
-          sctx.drawImage(canvas, 0, 0, 24, 24);
+          sctx.drawImage(canvas, 0, 0, 28, 28);
           ctx.imageSmoothingEnabled = false;
-          ctx.drawImage(small, 0, 0, 24, 24, 0, 0, w, h);
+          ctx.drawImage(small, 0, 0, 28, 28, 0, 0, w, h);
           ctx.imageSmoothingEnabled = true;
         } else if (filterName === 'procurado') {
-          ctx.fillStyle = 'rgba(180, 120, 40, 0.28)';
+          ctx.fillStyle = 'rgba(180, 120, 40, 0.25)';
           ctx.fillRect(0, 0, w, h);
           ctx.strokeStyle = '#78350F';
           ctx.lineWidth = 10;
           ctx.strokeRect(5, 5, w - 10, h - 10);
           ctx.fillStyle = '#78350F';
-          ctx.fillRect(0, 0, w, 34);
-          ctx.fillRect(0, h - 32, w, 32);
+          ctx.fillRect(0, 0, w, 36);
+          ctx.fillRect(0, h - 34, w, 34);
           ctx.fillStyle = '#FEF3C7';
-          ctx.font = '900 18px Outfit, sans-serif';
+          ctx.font = '900 19px Outfit, sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText('PROCURADO(A)', w / 2, 23);
+          ctx.fillText('PROCURADO(A)', w / 2, 24);
           ctx.font = '800 13px Outfit, sans-serif';
-          ctx.fillText('RECOMPENSA: 500 €', w / 2, h - 11);
+          ctx.fillText('RECOMPENSA: 500 €', w / 2, h - 12);
         } else if (filterName === 'thug') {
           ctx.fillStyle = '#000000';
-          ctx.fillRect(w * 0.16, h * 0.38, w * 0.68, 9);
-          ctx.fillRect(w * 0.20, h * 0.41, w * 0.24, 18);
-          ctx.fillRect(w * 0.56, h * 0.41, w * 0.24, 18);
+          ctx.fillRect(w * 0.15, h * 0.38, w * 0.70, 10);
+          ctx.fillRect(w * 0.19, h * 0.41, w * 0.25, 20);
+          ctx.fillRect(w * 0.56, h * 0.41, w * 0.25, 20);
           ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(w * 0.24, h * 0.44, 8, 5);
-          ctx.fillRect(w * 0.60, h * 0.44, 8, 5);
+          ctx.fillRect(w * 0.24, h * 0.44, 9, 5);
+          ctx.fillRect(w * 0.61, h * 0.44, 9, 5);
         }
       },
 
-      async generateBotDrawing(baseImgUrl, extraStickers = 2) {
+      async generateBotDrawing(baseImgUrl, extraStickers = 3) {
         const c = document.createElement('canvas');
         c.width = this.DRAW_W; c.height = this.DRAW_H;
         const ctx = c.getContext('2d');
-        ctx.fillStyle = '#0F172A';
+        ctx.fillStyle = '#1E293B';
         ctx.fillRect(0, 0, this.DRAW_W, this.DRAW_H);
 
         await new Promise((resolve) => {
@@ -661,26 +781,28 @@
         const colors = ['#F43F5E', '#FACC15', '#34D399', '#38BDF8', '#A855F7', '#FFFFFF'];
         for (let s = 0; s < 4; s++) {
           ctx.strokeStyle = colors[Math.floor(Math.random() * colors.length)];
-          ctx.lineWidth = 6 + Math.random() * 6;
+          ctx.lineWidth = 7 + Math.random() * 5;
           ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
           ctx.beginPath();
-          let x = 80 + Math.random() * 320;
-          let y = 40 + Math.random() * 280;
+          let x = 90 + Math.random() * 300;
+          let y = 45 + Math.random() * 270;
           ctx.moveTo(x, y);
           for (let p = 0; p < 5; p++) {
-            x += (Math.random() - 0.5) * 100;
-            y += (Math.random() - 0.5) * 90;
+            x += (Math.random() - 0.5) * 95;
+            y += (Math.random() - 0.5) * 85;
             ctx.lineTo(x, y);
           }
           ctx.stroke();
         }
-        const stickers = ['🎅', '💩', '❤️', '🔥', '👑', '🍺'];
-        ctx.font = '52px serif';
+        const stickers = ['🎅', '💩', '❤️', '🔥', '👑', '🍺', '👓', '😈'];
+        ctx.font = '56px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
         ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
         for (let i = 0; i < extraStickers; i++) {
-          ctx.fillText(stickers[Math.floor(Math.random() * stickers.length)], 100 + Math.random() * 280, 70 + Math.random() * 220);
+          ctx.fillText(stickers[Math.floor(Math.random() * stickers.length)], 95 + Math.random() * 290, 70 + Math.random() * 220);
         }
-        return c.toDataURL('image/jpeg', 0.55);
+        return c.toDataURL('image/jpeg', 0.62);
       },
 
       generateBotCareta(botName) {
@@ -691,7 +813,7 @@
     };
 
     /* =========================================================================
-       5. CAMADA DE REDE HÍBRIDA (PEERJS WEBRTC + BROADCASTCHANNEL LOCAL)
+       5. CAMADA DE REDE HÍBRIDA (MQTT WSS ISOLADO POR CANAL + BROADCASTCHANNEL)
        ========================================================================= */
     const NetworkLayer = {
       bc: null,
@@ -702,7 +824,7 @@
       openLocalChannel(roomCode, onMsg) {
         this.closeLocalChannel();
         if (typeof BroadcastChannel !== 'undefined') {
-          this.bc = new BroadcastChannel('evoce-local-' + roomCode);
+          this.bc = new BroadcastChannel('evoce-local-' + roomCode.toUpperCase());
           this.bc.onmessage = (ev) => onMsg(ev.data);
         }
       },
@@ -718,12 +840,15 @@
         }
       },
 
-      openMqttChannel(roomCode, onEnvelope, onReady) {
+      // subFilters: array de subtópicos para assinar (ex: ['host'] ou ['player/p-123', 'broadcast'])
+      openMqttChannel(roomCode, subFilters, onEnvelope, onReady) {
         this.closeMqttChannel();
         if (typeof mqtt === 'undefined') return;
         this.mqttTopic = MQTT_TOPIC_PREFIX + roomCode.toUpperCase();
         this.mqttReady = false;
         const clientId = 'evc-' + Math.random().toString(36).slice(2, 10);
+        const topics = (subFilters && subFilters.length ? subFilters : ['#']).map(sf => this.mqttTopic + '/' + sf);
+
         try {
           const client = mqtt.connect(MQTT_BROKER_WSS, {
             clientId,
@@ -732,7 +857,7 @@
             connectTimeout: 8000
           });
           client.on('connect', () => {
-            client.subscribe(this.mqttTopic + '/#', { qos: 0 }, (err) => {
+            client.subscribe(topics, { qos: 0 }, (err) => {
               if (!err) {
                 this.mqttReady = true;
                 if (typeof onReady === 'function') onReady();
@@ -743,7 +868,7 @@
             try {
               const envelope = JSON.parse(message.toString());
               if (envelope && envelope.senderId !== clientId) {
-                onEnvelope(envelope);
+                onEnvelope(envelope, topic);
               }
             } catch (e) {}
           });
@@ -776,12 +901,10 @@
     };
 
     /* =========================================================================
-       6. HOST GAME ENGINE (TV / COMPUTADOR)
+       6. HOST GAME ENGINE (TV / COMPUTADOR — MOTOR COMPLETO 7 MODOS)
        ========================================================================= */
     const HostEngine = {
-      peer: null,
       roomCode: '',
-      connections: {},
       localClients: new Set(),
       players: {},
       config: {
@@ -800,12 +923,18 @@
         coopMaxPossible: 0,
         roundNumber: 0,
         roundQueue: [],
+        usedIds: new Set(),
+        currentMode: 'who',
         currentTheme: null,
         currentItem: null,
+        currentPrompt: '',
+        currentOptions: [],
+        currentBaseImg: null,
         targetPlayerId: null,
         timer: 0,
-        timerTotal: 20,
+        timerTotal: 25,
         timerInterval: null,
+        botTimeouts: [],
         autoInterval: null,
         autoRemaining: 0,
         autoTotal: 5,
@@ -815,9 +944,13 @@
         votes: {},
         confessionsList: [],
         confessionIdx: 0,
-        finaleData: {},
-        finaleAssignments: {}
+        voteMap: {}, // mapeia optionId -> { authorId, text, image, label }
+        finaleStage: 0,
+        finaleWorks: {}, // workId -> { ownerId, prompt, targetId, currentImg, contributors: [] }
+        finaleAssignments: {} // playerId -> workId
       },
+
+      SPEED_MULT: { fast: 0.72, normal: 1, relax: 1.45 },
 
       generateCode() {
         const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -826,27 +959,42 @@
         return r;
       },
 
+      clearTimers() {
+        clearInterval(this.state.timerInterval);
+        this.state.timerInterval = null;
+        clearInterval(this.state.autoInterval);
+        this.state.autoInterval = null;
+        this.state.autoCallback = null;
+        this.state.autoPaused = false;
+        (this.state.botTimeouts || []).forEach(t => clearTimeout(t));
+        this.state.botTimeouts = [];
+        const wrap = document.getElementById('host-timer-bar-wrap');
+        if (wrap) wrap.classList.add('hidden');
+      },
+
       initHost() {
         AudioEngine.ensure();
+        this.clearTimers();
         switchView('view-host');
         this.roomCode = this.generateCode();
         this.players = {};
-        this.connections = {};
         this.localClients.clear();
         this.state.phase = 'LOBBY';
         document.getElementById('host-header-code').textContent = this.roomCode;
-        document.getElementById('host-header-status').textContent = 'Conectando servidor...';
+        document.getElementById('host-header-status').textContent = 'Conectando servidor WSS...';
+        document.getElementById('btn-host-players').classList.add('hidden');
         this.renderLobby(false);
 
         NetworkLayer.openLocalChannel(this.roomCode, (msg) => {
-          if (msg && msg.to === 'HOST') this.handleIncoming(msg.payload, null, true);
+          if (msg && msg.to === 'HOST') this.handleIncoming(msg.payload, true, 'local');
         });
 
         NetworkLayer.openMqttChannel(
           this.roomCode,
+          ['host'],
           (env) => {
             if (env && env.payload) {
-              this.handleIncoming(env.payload, null, false, 'mqtt');
+              this.handleIncoming(env.payload, false, 'mqtt');
             }
           },
           () => {
@@ -854,12 +1002,16 @@
             this.renderLobby(true);
           }
         );
+      },
 
-        try {
-          const raw = localStorage.getItem(PROFILE_KEY);
-          if (raw) return JSON.parse(raw);
-        } catch (e) {}
-        return { playerId: 'p-' + Math.random().toString(36).slice(2, 10), name: '' };
+      toggleMode(m) {
+        this.config.modes[m] = !this.config.modes[m];
+        const anyOn = Object.values(this.config.modes).some(Boolean);
+        if (!anyOn) {
+          this.config.modes[m] = true;
+          showToast('Mantenha pelo menos 1 modo ativado!', 'warn');
+        }
+        this.renderLobby(Boolean(NetworkLayer.mqttReady));
       },
 
       renderLobby(isReady = false) {
@@ -868,79 +1020,119 @@
         const main = document.getElementById('host-main');
         if (!main) return;
 
+        const modeDefs = [
+          { key: 'who', icon: '🎯', label: 'Quem?' },
+          { key: 'poll', icon: '⚡', label: 'Polêmica' },
+          { key: 'confession', icon: '🤫', label: 'Confissão' },
+          { key: 'word', icon: '💬', label: 'Berlinda' },
+          { key: 'draw', icon: '🎨', label: 'Desenho' },
+          { key: 'photo', icon: '📸', label: 'Careta' }
+        ];
+
         main.innerHTML = `
-          <div class="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 animate-pop">
-            <div class="lg:col-span-5 glass rounded-3xl p-6 flex flex-col items-center text-center space-y-4">
+          <div class="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-5 animate-pop">
+            <!-- Esquerda: QR Code & Código -->
+            <div class="lg:col-span-4 glass rounded-3xl p-5 flex flex-col items-center text-center space-y-3.5">
               <div class="text-xs uppercase tracking-widest text-slate-400 font-bold">Código da Sala</div>
-              <div class="font-mono text-5xl font-black tracking-[0.25em] text-amber-300 bg-slate-950/80 px-6 py-3 rounded-2xl border border-amber-400/30">
+              <div class="font-mono text-5xl font-black tracking-[0.22em] text-amber-300 bg-slate-950/85 px-6 py-3 rounded-2xl border border-amber-400/35 shadow-inner">
                 ${esc(this.roomCode)}
               </div>
-              <div id="qrcode" class="p-3 bg-white rounded-2xl"></div>
-              <div class="text-xs text-slate-300 break-all select-all bg-slate-900/80 px-3 py-2 rounded-xl border border-white/10 w-full">
+              <div id="qrcode" class="p-3 bg-white rounded-2xl shadow-lg"></div>
+              <div class="text-[11px] text-slate-300 break-all select-all bg-slate-900/80 px-3 py-2 rounded-xl border border-white/10 w-full">
                 ${esc(joinUrl)}
               </div>
               <div class="text-xs font-bold ${isReady ? 'text-emerald-300' : 'text-amber-300'}">
-                ${isReady ? '🟢 Conectado ao canal WSS' : '🟡 Aguardando canal de rede...'}
+                ${isReady ? '🟢 Canal WSS Online (iPhone, Android & TV)' : '🟡 Conectando canal WSS...'}
               </div>
             </div>
 
-            <div class="lg:col-span-7 glass rounded-3xl p-6 flex flex-col justify-between space-y-5">
+            <!-- Direita: Jogadores & Config -->
+            <div class="lg:col-span-8 glass rounded-3xl p-5 sm:p-6 flex flex-col justify-between space-y-5">
               <div>
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-                  <h2 class="font-display text-2xl font-black text-white">
-                    👥 Jogadores (${playerList.length})
-                  </h2>
+                  <div>
+                    <h2 class="font-display text-2xl font-black text-white">
+                      👥 Jogadores na Sala (${playerList.length})
+                    </h2>
+                    ${playerList.length === 2 ? `<div class="text-xs text-pink-300 font-bold">💘 2 Jogadores detectados: Modo Cooperativo (Sintonia) disponível!</div>` : ''}
+                  </div>
                   <div class="flex gap-2">
-                    <button onclick="HostEngine.addBot()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold transition">
-                      🤖 Add Bot
+                    <button onclick="HostEngine.addBot()" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold transition">
+                      🤖 + Bot Teste
                     </button>
-                    <button onclick="HostEngine.openTestTab()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold transition">
+                    <button onclick="HostEngine.openTestTab()" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold transition">
                       🪟 Aba Teste
                     </button>
                   </div>
                 </div>
 
                 ${playerList.length ? `
-                  <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-64 overflow-y-auto pr-1">
                     ${playerList.map(p => `
-                      <div class="p-3 rounded-2xl bg-slate-900/80 border border-white/10 flex items-center gap-2.5 justify-between">
-                        <div class="flex items-center gap-2 min-w-0">
-                          <img src="${esc(p.avatarImg || '')}" alt="" class="w-10 h-10 rounded-xl object-cover border border-amber-400/50 shrink-0" />
-                          <span class="font-bold text-sm text-white truncate">${esc(p.name)}</span>
-                        </div>
-                        <button onclick="HostEngine.kickPlayer('${esc(p.id)}')" title="Remover" class="text-rose-400 hover:text-rose-200 font-black px-1.5">✕</button>
+                      <div class="relative p-3 rounded-2xl bg-slate-900/85 border border-white/15 flex flex-col items-center text-center gap-2 group shadow-md">
+                        <button onclick="HostEngine.kickPlayer('${esc(p.id)}')" title="Remover jogador" class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-rose-600/80 hover:bg-rose-500 text-white text-xs font-black flex items-center justify-center">✕</button>
+                        <img src="${esc(p.avatarImg || '')}" alt="" class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border-2 border-amber-400/80 shadow-lg bg-slate-800" />
+                        <div class="font-bold text-sm text-white truncate w-full">${esc(p.name)}</div>
+                        <div class="text-[10px] uppercase tracking-wider font-bold ${p.isBot ? 'text-sky-300' : 'text-emerald-300'}">${p.isBot ? '🤖 Bot' : '📱 Online'}</div>
                       </div>
                     `).join('')}
                   </div>
                 ` : `
                   <div class="p-8 rounded-2xl bg-slate-900/50 border border-dashed border-white/15 text-center text-slate-400 text-sm">
-                    Ninguém entrou ainda. Escaneie o QR Code ou adicione um Bot para testar.
+                    Ninguém entrou ainda. Escaneie o QR Code no celular ou clique em <b>🤖 + Bot Teste</b> para testar!
                   </div>
                 `}
               </div>
 
-              <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2 border-t border-white/10">
-                <label class="text-xs text-slate-300 font-semibold">
-                  Rodadas
-                  <select onchange="HostEngine.config.totalRounds = Number(this.value)" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white font-bold">
-                    <option value="5" ${this.config.totalRounds===5?'selected':''}>5</option>
-                    <option value="8" ${this.config.totalRounds===8?'selected':''}>8</option>
-                    <option value="12" ${this.config.totalRounds===12?'selected':''}>12</option>
-                  </select>
-                </label>
-                <label class="text-xs text-slate-300 font-semibold">
-                  Auto-avanço
-                  <select onchange="HostEngine.config.autoAdvanceSec = Number(this.value)" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white font-bold">
-                    <option value="5" ${this.config.autoAdvanceSec===5?'selected':''}>5s</option>
-                    <option value="8" ${this.config.autoAdvanceSec===8?'selected':''}>8s</option>
-                    <option value="12" ${this.config.autoAdvanceSec===12?'selected':''}>12s</option>
-                    <option value="0" ${this.config.autoAdvanceSec===0?'selected':''}>Manual</option>
-                  </select>
-                </label>
-                <div class="flex items-end">
-                  <button onclick="HostEngine.startGame()" class="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-display font-black text-base shadow-lg hover:brightness-110 transition">
-                    🚀 Iniciar Jogo
-                  </button>
+              <!-- Modos Ativos -->
+              <div class="space-y-3 pt-3 border-t border-white/10">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-xs uppercase tracking-wider text-slate-400 font-bold">Modos na Partida</span>
+                  <label class="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 cursor-pointer">
+                    <input type="checkbox" ${this.config.includeFinale ? 'checked' : ''} onchange="HostEngine.config.includeFinale = this.checked" class="accent-amber-400 w-4 h-4 rounded" />
+                    🏆 Grand Finale (Passa o Desenho)
+                  </label>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${modeDefs.map(m => `
+                    <button onclick="HostEngine.toggleMode('${m.key}')" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${this.config.modes[m.key] ? 'bg-amber-400/20 border-amber-400 text-amber-200' : 'bg-white/5 border-white/10 text-slate-500 line-through'}">
+                      ${m.icon} ${m.label}
+                    </button>
+                  `).join('')}
+                </div>
+
+                <!-- Controles -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+                  <label class="text-xs text-slate-300 font-semibold">
+                    Rodadas
+                    <select onchange="HostEngine.config.totalRounds = Number(this.value)" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white font-bold text-xs">
+                      <option value="5" ${this.config.totalRounds===5?'selected':''}>5 rodadas</option>
+                      <option value="8" ${this.config.totalRounds===8?'selected':''}>8 rodadas</option>
+                      <option value="12" ${this.config.totalRounds===12?'selected':''}>12 rodadas</option>
+                    </select>
+                  </label>
+                  <label class="text-xs text-slate-300 font-semibold">
+                    Ritmo
+                    <select onchange="HostEngine.config.speed = this.value" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white font-bold text-xs">
+                      <option value="fast" ${this.config.speed==='fast'?'selected':''}>⚡ Rápido</option>
+                      <option value="normal" ${this.config.speed==='normal'?'selected':''}>🎯 Normal</option>
+                      <option value="relax" ${this.config.speed==='relax'?'selected':''}>🍷 Relax</option>
+                    </select>
+                  </label>
+                  <label class="text-xs text-slate-300 font-semibold">
+                    Resultados / Placar
+                    <select onchange="HostEngine.config.autoAdvanceSec = Number(this.value)" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white font-bold text-xs">
+                      <option value="5" ${this.config.autoAdvanceSec===5?'selected':''}>Auto 5s</option>
+                      <option value="8" ${this.config.autoAdvanceSec===8?'selected':''}>Auto 8s</option>
+                      <option value="12" ${this.config.autoAdvanceSec===12?'selected':''}>Auto 12s</option>
+                      <option value="0" ${this.config.autoAdvanceSec===0?'selected':''}>Manual</option>
+                    </select>
+                  </label>
+                  <div class="flex items-end">
+                    <button onclick="HostEngine.startGame()" class="w-full py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-display font-black text-base shadow-lg hover:brightness-110 transition active:scale-95">
+                      🚀 Iniciar
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -950,47 +1142,70 @@
         const qrEl = document.getElementById('qrcode');
         if (qrEl && typeof QRCode !== 'undefined') {
           qrEl.innerHTML = '';
-          new QRCode(qrEl, { text: joinUrl, width: 168, height: 168 });
+          new QRCode(qrEl, { text: joinUrl, width: 164, height: 164 });
         }
       },
 
-      handleIncoming(payload, conn = null, isLocal = false, transport = 'peer') {
+      handleIncoming(payload, isLocal = false, transport = 'mqtt') {
         if (!payload || !payload.type) return;
         const pid = payload.playerId;
 
         if (payload.type === 'PING') {
-          if (pid && this.players[pid]) {
-            this.players[pid].lastSeen = Date.now();
-          }
+          if (pid && this.players[pid]) this.players[pid].lastSeen = Date.now();
           return;
         }
 
         if (payload.type === 'JOIN') {
           const cleanName = String(payload.name || 'Jogador').trim().slice(0, 16) || 'Jogador';
-          const existingByName = Object.values(this.players).find(
-            p => p.name.trim().toLowerCase() === cleanName.toLowerCase()
-          );
-          const finalId = this.players[pid] ? pid : (existingByName ? existingByName.id : (pid || 'p-' + Date.now()));
+          const normalized = cleanName.toLowerCase();
 
-          this.players[finalId] = {
-            ...(this.players[finalId] || { score: 0, jokers: 2 }),
-            id: finalId,
+          // Deduplicação inteligente: mantém score/jokers se reconectar com outro ID mas mesmo nome
+          let preserved = null;
+          const dupByName = Object.values(this.players).find(
+            p => !p.isBot && p.id !== pid && p.name.trim().toLowerCase() === normalized
+          );
+          if (dupByName) {
+            preserved = { score: dupByName.score || 0, jokers: dupByName.jokers ?? 2 };
+            if (this.state.votes[dupByName.id]) {
+              this.state.votes[pid] = this.state.votes[dupByName.id];
+              delete this.state.votes[dupByName.id];
+            }
+            if (this.state.submissions[dupByName.id]) {
+              this.state.submissions[pid] = this.state.submissions[dupByName.id];
+              delete this.state.submissions[dupByName.id];
+            }
+            this.localClients.delete(dupByName.id);
+            delete this.players[dupByName.id];
+          }
+
+          const prev = this.players[pid] || preserved || { score: 0, jokers: 2 };
+          const isNew = !this.players[pid] && !dupByName;
+
+          this.players[pid] = {
+            id: pid,
             name: cleanName,
-            avatarImg: payload.avatarImg || this.players[finalId]?.avatarImg || AvatarEngine.generateFunAvatar(cleanName),
+            avatarImg: payload.avatarImg || prev.avatarImg || AvatarEngine.generateFunAvatar(cleanName),
+            score: prev.score || 0,
+            jokers: prev.jokers ?? 2,
             transport,
             isBot: false,
             lastSeen: Date.now()
           };
 
-          if (conn) this.connections[finalId] = conn;
-          if (isLocal) this.localClients.add(finalId);
+          if (isLocal) this.localClients.add(pid);
 
-          AudioEngine.playJoin();
-          this.sendToPlayer(finalId, { type: 'JOINED', player: this.players[finalId] });
+          if (isNew) {
+            AudioEngine.playJoin();
+            showToast(`${cleanName} entrou na festa! 🎉`, 'success');
+          }
+          this.sendToPlayer(pid, { type: 'JOINED', player: { id: pid, name: cleanName, score: this.players[pid].score, jokers: this.players[pid].jokers } });
+          this.broadcastRoster();
           if (this.state.phase === 'LOBBY') {
             this.renderLobby(Boolean(NetworkLayer.mqttReady));
+          } else {
+            this.sendStateToPlayer(pid);
+            this.updateLiveCounterUI();
           }
-          this.broadcastState();
           return;
         }
 
@@ -998,17 +1213,37 @@
         this.players[pid].lastSeen = Date.now();
 
         if (payload.type === 'VOTE') {
+          if (!this.isVotingPhase()) return;
+          if (this.state.votes[pid]) return; // já votou
+          let usedJoker = false;
           if (payload.useJoker && this.players[pid].jokers > 0) {
             this.players[pid].jokers -= 1;
-            this.state.votes[pid] = { choice: payload.choice, joker: true };
+            usedJoker = true;
+            AudioEngine.playJoker();
           } else {
-            this.state.votes[pid] = { choice: payload.choice, joker: false };
+            AudioEngine.playVote();
           }
-          this.broadcastState();
+          this.state.votes[pid] = { choice: String(payload.choice), joker: usedJoker };
+          this.sendStateToPlayer(pid);
+          this.updateLiveCounterUI();
+          this.checkAllActed();
         } else if (payload.type === 'SUBMIT') {
-          this.state.submissions[pid] = payload.data;
-          this.broadcastState();
+          if (!this.isSubmissionPhase()) return;
+          if (this.state.submissions[pid]) return;
+          AudioEngine.playVote();
+          this.state.submissions[pid] = payload.data || {};
+          this.sendStateToPlayer(pid);
+          this.updateLiveCounterUI();
+          this.checkAllActed();
         }
+      },
+
+      isVotingPhase() {
+        return ['WHO_VOTE', 'POLL_VOTE', 'CONFESSION_VOTE', 'WORD_VOTE', 'DRAW_VOTE', 'PHOTO_VOTE', 'FINALE_VOTE'].includes(this.state.phase);
+      },
+
+      isSubmissionPhase() {
+        return ['CONFESSION_SUBMIT', 'WORD_SUBMIT', 'DRAW_SUBMIT', 'PHOTO_SUBMIT', 'FINALE_DRAW'].includes(this.state.phase);
       },
 
       sendToPlayer(pid, payload) {
@@ -1016,28 +1251,65 @@
         if (!p || p.isBot) return;
         if (this.localClients.has(pid)) {
           NetworkLayer.sendLocal({ to: pid, payload });
-        } else if (p.transport === 'mqtt') {
+        }
+        if (p.transport === 'mqtt' || NetworkLayer.mqttReady) {
           NetworkLayer.sendMqtt('player/' + pid, payload);
-        } else if (this.connections[pid] && this.connections[pid].open) {
-          try { this.connections[pid].send(payload); } catch (e) {}
         }
       },
 
-      broadcastState() {
-        Object.keys(this.players).forEach((pid) => {
-          const p = this.players[pid];
-          if (p.isBot) return;
-          const hasActed = Boolean(this.state.votes[pid] || this.state.submissions[pid]);
-          this.sendToPlayer(pid, {
-            type: 'STATE',
-            phase: this.state.phase,
-            prompt: this.state.currentItem?.text || '',
-            options: this.state.currentOptions || [],
-            baseImg: this.state.currentBaseImg || null,
-            hasActed,
-            me: { id: p.id, name: p.name, score: p.score || 0, jokers: p.jokers ?? 2 }
-          });
+      broadcastRoster() {
+        const roster = {};
+        Object.values(this.players).forEach(p => {
+          roster[p.id] = { id: p.id, name: p.name, avatarImg: p.avatarImg };
         });
+        const msg = { type: 'ROSTER', roster };
+        Object.keys(this.players).forEach(pid => this.sendToPlayer(pid, msg));
+      },
+
+      sendStateToPlayer(pid) {
+        const p = this.players[pid];
+        if (!p || p.isBot) return;
+        const hasActed = this.isVotingPhase()
+          ? Boolean(this.state.votes[pid])
+          : (this.isSubmissionPhase() ? Boolean(this.state.submissions[pid]) : false);
+
+        let prompt = this.state.currentPrompt || '';
+        let baseImg = this.state.currentBaseImg || null;
+        let options = this.state.currentOptions || [];
+
+        // No Grand Finale, cada jogador recebe a foto/prompt da sua tarefa específica
+        if (this.state.phase === 'FINALE_DRAW') {
+          const workId = this.state.finaleAssignments[pid];
+          const work = this.state.finaleWorks[workId];
+          if (work) {
+            const targetName = this.players[work.targetId]?.name || 'Amigo';
+            prompt = this.state.finaleStage === 1
+              ? `ETAPA 1/2: Transforme ${targetName} em "${work.prompt}"!`
+              : `ETAPA 2/2 (SABOTAGEM!): Continue/finalize ${targetName} como "${work.prompt}"!`;
+            baseImg = work.currentImg;
+          }
+        }
+
+        // Impede votar na própria resposta/desenho se houver mais de 1 opção
+        if (['WORD_VOTE', 'DRAW_VOTE', 'PHOTO_VOTE'].includes(this.state.phase) && options.length > 1) {
+          options = options.filter(o => o.authorId !== pid);
+        }
+
+        this.sendToPlayer(pid, {
+          type: 'STATE',
+          phase: this.state.phase,
+          prompt,
+          options,
+          baseImg,
+          hasActed,
+          canJoker: this.isVotingPhase() && (p.jokers ?? 0) > 0,
+          timer: this.state.timer,
+          me: { id: p.id, name: p.name, score: p.score || 0, jokers: p.jokers ?? 2 }
+        });
+      },
+
+      broadcastState() {
+        Object.keys(this.players).forEach(pid => this.sendStateToPlayer(pid));
       },
 
       addBot() {
@@ -1047,12 +1319,13 @@
         this.players[id] = {
           id,
           name,
-          avatarImg: AvatarEngine.generateFunAvatar(name, ['🤖', '🎅', '🤶', '🍻'][idx % 4]),
+          avatarImg: AvatarEngine.generatePresetAvatar((idx * 3 + 1) % AvatarEngine.PRESETS.length),
           score: 0,
           jokers: 2,
           isBot: true
         };
         AudioEngine.playJoin();
+        this.broadcastRoster();
         this.renderLobby(Boolean(NetworkLayer.mqttReady));
       },
 
@@ -1069,10 +1342,10 @@
         list.innerHTML = players.map(p => `
           <div class="p-3 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
-              <img src="${esc(p.avatarImg || '')}" alt="" class="w-10 h-10 rounded-xl object-cover" />
+              <img src="${esc(p.avatarImg || '')}" alt="" class="w-12 h-12 rounded-xl object-cover border border-amber-400/50" />
               <div class="min-w-0">
                 <div class="font-bold text-white truncate">${esc(p.name)}</div>
-                <div class="text-xs text-slate-400">${p.score || 0} pts • ${p.jokers ?? 2} coringas</div>
+                <div class="text-xs text-slate-400">${p.score || 0} pts • 🃏 ${p.jokers ?? 2} coringas</div>
               </div>
             </div>
             <button onclick="HostEngine.kickPlayer('${esc(p.id)}')" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold">Remover</button>
@@ -1093,55 +1366,1106 @@
         if (!this.players[pid]) return;
         this.sendToPlayer(pid, { type: 'KICKED', reason: 'Você foi removido pelo anfitrião.' });
         delete this.players[pid];
-        delete this.connections[pid];
         this.localClients.delete(pid);
         delete this.state.votes[pid];
         delete this.state.submissions[pid];
         showToast('Jogador removido.', 'info');
+        this.broadcastRoster();
         if (this.state.phase === 'LOBBY') {
           this.renderLobby(Boolean(NetworkLayer.mqttReady));
         } else {
           this.openPlayersModal();
+          this.updateLiveCounterUI();
+          this.checkAllActed();
         }
-        this.broadcastState();
       },
 
-      startGame() {
-        const count = Object.keys(this.players).length;
-        if (count < 1) {
-          showToast('Adicione pelo menos 1 jogador ou Bot para iniciar!', 'warn');
+      /* ---------- TIMERS & AUTO-ADVANCE ---------- */
+      startCountdown(seconds, onEnd) {
+        this.clearTimers();
+        const total = Math.max(8, Math.round(seconds * (this.SPEED_MULT[this.config.speed] || 1)));
+        this.state.timer = total;
+        this.state.timerTotal = total;
+        this.state.onTimerEnd = onEnd;
+
+        const wrap = document.getElementById('host-timer-bar-wrap');
+        const bar = document.getElementById('host-timer-bar');
+        if (wrap && bar) {
+          wrap.classList.remove('hidden');
+          bar.style.width = '100%';
+        }
+        this.updateTimerBadge();
+
+        this.state.timerInterval = setInterval(() => {
+          this.state.timer -= 1;
+          this.updateTimerBadge();
+          if (bar) {
+            const pct = Math.max(0, (this.state.timer / this.state.timerTotal) * 100);
+            bar.style.width = pct + '%';
+          }
+          if (this.state.timer <= 5 && this.state.timer > 0) {
+            AudioEngine.playTick();
+          }
+          if (this.state.timer <= 0) {
+            clearInterval(this.state.timerInterval);
+            this.state.timerInterval = null;
+            if (typeof onEnd === 'function') onEnd();
+          }
+        }, 1000);
+      },
+
+      skipTimer() {
+        const cb = this.state.onTimerEnd;
+        this.clearTimers();
+        if (typeof cb === 'function') cb();
+      },
+
+      updateTimerBadge() {
+        const el = document.getElementById('host-timer-num');
+        if (el) {
+          el.textContent = this.state.timer + 's';
+          el.className = this.state.timer <= 5
+            ? 'font-mono text-2xl sm:text-3xl font-black text-rose-400 animate-pulse'
+            : 'font-mono text-2xl sm:text-3xl font-black text-amber-300';
+        }
+      },
+
+      checkAllActed() {
+        const activeIds = Object.keys(this.players);
+        if (!activeIds.length) return;
+        const doneCount = this.isVotingPhase()
+          ? activeIds.filter(id => Boolean(this.state.votes[id])).length
+          : (this.isSubmissionPhase() ? activeIds.filter(id => Boolean(this.state.submissions[id])).length : 0);
+
+        if (doneCount >= activeIds.length && this.state.timerInterval) {
+          const cb = this.state.onTimerEnd;
+          this.clearTimers();
+          setTimeout(() => { if (typeof cb === 'function') cb(); }, 700);
+        }
+      },
+
+      updateLiveCounterUI() {
+        const el = document.getElementById('host-live-status');
+        if (!el) return;
+        const players = Object.values(this.players);
+        const isVote = this.isVotingPhase();
+        const actedMap = isVote ? this.state.votes : this.state.submissions;
+        const count = players.filter(p => Boolean(actedMap[p.id])).length;
+
+        el.innerHTML = `
+          <div class="text-xs uppercase tracking-wider text-slate-400 font-bold mb-2">
+            ${isVote ? 'Votos recebidos' : 'Envios recebidos'}: <span class="text-emerald-300 text-sm">${count} / ${players.length}</span>
+          </div>
+          <div class="flex flex-wrap justify-center gap-2">
+            ${players.map(p => {
+              const done = Boolean(actedMap[p.id]);
+              return `
+                <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-bold transition ${done ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200' : 'bg-white/5 border-white/10 text-slate-400'}">
+                  <img src="${esc(p.avatarImg)}" class="w-6 h-6 rounded-full object-cover" />
+                  <span>${esc(p.name)}</span>
+                  <span>${done ? '✅' : '⏳'}</span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      },
+
+      startAutoAdvance(nextFn, customSec = null) {
+        clearInterval(this.state.autoInterval);
+        const sec = customSec !== null ? customSec : this.config.autoAdvanceSec;
+        this.state.autoCallback = nextFn;
+        this.state.autoPaused = false;
+
+        if (!sec || sec <= 0) {
+          this.updateAutoControlsUI();
           return;
         }
+        this.state.autoTotal = sec;
+        this.state.autoRemaining = sec;
+
+        const wrap = document.getElementById('host-timer-bar-wrap');
+        const bar = document.getElementById('host-timer-bar');
+        if (wrap && bar) {
+          wrap.classList.remove('hidden');
+          bar.style.width = '100%';
+        }
+        this.updateAutoControlsUI();
+
+        this.state.autoInterval = setInterval(() => {
+          if (this.state.autoPaused) return;
+          this.state.autoRemaining -= 1;
+          if (bar) {
+            bar.style.width = Math.max(0, (this.state.autoRemaining / this.state.autoTotal) * 100) + '%';
+          }
+          this.updateAutoControlsUI();
+          if (this.state.autoRemaining <= 0) {
+            clearInterval(this.state.autoInterval);
+            this.state.autoInterval = null;
+            if (typeof nextFn === 'function') nextFn();
+          }
+        }, 1000);
+      },
+
+      toggleAutoPause() {
+        this.state.autoPaused = !this.state.autoPaused;
+        this.updateAutoControlsUI();
+      },
+
+      triggerAutoNow() {
+        const cb = this.state.autoCallback;
+        this.clearTimers();
+        if (typeof cb === 'function') cb();
+      },
+
+      updateAutoControlsUI() {
+        const btnNext = document.getElementById('btn-auto-next');
+        const btnPause = document.getElementById('btn-auto-pause');
+        if (btnNext) {
+          const baseLabel = btnNext.dataset.label || 'Continuar ➡️';
+          btnNext.textContent = (this.state.autoInterval && !this.state.autoPaused)
+            ? `${baseLabel} (${this.state.autoRemaining}s)`
+            : baseLabel;
+        }
+        if (btnPause) {
+          if (!this.state.autoInterval) {
+            btnPause.classList.add('hidden');
+          } else {
+            btnPause.classList.remove('hidden');
+            btnPause.textContent = this.state.autoPaused ? '▶️ Continuar Auto' : '⏸️ Pausar';
+          }
+        }
+      },
+
+      renderAutoFooter(label = 'Próxima Rodada ➡️') {
+        return `
+          <div class="flex flex-wrap items-center justify-center gap-3 pt-4">
+            <button id="btn-auto-pause" onclick="HostEngine.toggleAutoPause()" class="px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm transition">
+              ⏸️ Pausar
+            </button>
+            <button id="btn-auto-next" data-label="${esc(label)}" onclick="HostEngine.triggerAutoNow()" class="px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950 font-display font-black text-base shadow-lg hover:brightness-110 transition">
+              ${esc(label)}
+            </button>
+          </div>
+        `;
+      },
+
+      /* ---------- BOTS AUTOMATICOS ---------- */
+      scheduleBots() {
+        const bots = Object.values(this.players).filter(p => p.isBot);
+        bots.forEach((bot, i) => {
+          const delay = 1400 + Math.random() * 2600 + i * 350;
+          const t = setTimeout(async () => {
+            if (this.isVotingPhase()) {
+              let opts = this.state.currentOptions || [];
+              if (['WORD_VOTE', 'DRAW_VOTE', 'PHOTO_VOTE'].includes(this.state.phase) && opts.length > 1) {
+                opts = opts.filter(o => o.authorId !== bot.id);
+              }
+              if (!opts.length) return;
+              const pick = opts[Math.floor(Math.random() * opts.length)];
+              const useJoker = bot.jokers > 0 && Math.random() < 0.2;
+              this.handleIncoming({ type: 'VOTE', playerId: bot.id, choice: pick.id, useJoker }, false, 'bot');
+            } else if (this.state.phase === 'CONFESSION_SUBMIT') {
+              const txt = BOT_CONFESSIONS[Math.floor(Math.random() * BOT_CONFESSIONS.length)];
+              this.handleIncoming({ type: 'SUBMIT', playerId: bot.id, data: { text: txt } }, false, 'bot');
+            } else if (this.state.phase === 'WORD_SUBMIT') {
+              const txt = BOT_WORD_ANSWERS[Math.floor(Math.random() * BOT_WORD_ANSWERS.length)];
+              this.handleIncoming({ type: 'SUBMIT', playerId: bot.id, data: { text: txt } }, false, 'bot');
+            } else if (this.state.phase === 'DRAW_SUBMIT') {
+              const img = await AvatarEngine.generateBotDrawing(this.state.currentBaseImg || bot.avatarImg, 2);
+              this.handleIncoming({ type: 'SUBMIT', playerId: bot.id, data: { image: img } }, false, 'bot');
+            } else if (this.state.phase === 'PHOTO_SUBMIT') {
+              const img = AvatarEngine.generateBotCareta(bot.name);
+              this.handleIncoming({ type: 'SUBMIT', playerId: bot.id, data: { image: img } }, false, 'bot');
+            } else if (this.state.phase === 'FINALE_DRAW') {
+              const workId = this.state.finaleAssignments[bot.id];
+              const work = this.state.finaleWorks[workId];
+              const img = await AvatarEngine.generateBotDrawing(work ? work.currentImg : bot.avatarImg, 2);
+              this.handleIncoming({ type: 'SUBMIT', playerId: bot.id, data: { image: img } }, false, 'bot');
+            }
+          }, delay);
+          this.state.botTimeouts.push(t);
+        });
+      },
+
+      /* ---------- INÍCIO E FILA DE RODADAS ---------- */
+      startGame() {
+        const count = Object.keys(this.players).length;
+        if (count < 2) {
+          showToast('Adicione pelo menos 2 jogadores (ou 1 Bot de teste) para jogar!', 'warn');
+          return;
+        }
+        this.clearTimers();
+        Object.values(this.players).forEach(p => { p.score = 0; p.jokers = 2; });
         this.state.isCoop = count === 2 && !this.config.coopManual;
         this.state.coopScore = 0;
         this.state.coopMaxPossible = 0;
-        this.state.roundNumber = 1;
-        this.state.phase = 'WHO_VOTE';
-        document.getElementById('host-header-status').textContent = 'Rodada 1 — Quem da Sala?';
+        this.state.roundNumber = 0;
+        this.state.usedIds = new Set();
+
+        const enabledModes = Object.keys(this.config.modes).filter(k => this.config.modes[k]);
+        const queue = [];
+        for (let i = 0; i < this.config.totalRounds; i++) {
+          queue.push(enabledModes[i % enabledModes.length]);
+        }
+        // Embaralha levemente mantendo a primeira rodada rápida (who ou poll se disponível)
+        for (let i = queue.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [queue[i], queue[j]] = [queue[j], queue[i]];
+        }
+        if (this.config.includeFinale) {
+          queue.push('finale');
+        }
+        this.state.roundQueue = queue;
+
         document.getElementById('btn-host-players').classList.remove('hidden');
         document.getElementById('btn-host-players').classList.add('flex');
+        this.broadcastRoster();
+        this.nextRound();
+      },
 
-        const pool = (DB.who || []).filter(q => q.active !== false);
-        const item = pool[Math.floor(Math.random() * pool.length)] || { text: 'Quem da sala tem mais chances de ser preso no próximo ano?' };
-        this.state.currentItem = item;
+      playAgain() {
+        this.startGame();
+      },
+
+      pickQuestion(modeKey) {
+        const all = (DB[modeKey] || []).filter(q => q.active !== false);
+        const unused = all.filter(q => !this.state.usedIds.has(q.id));
+        const pool = unused.length ? unused : all;
+        const item = pool[Math.floor(Math.random() * pool.length)] || { id: 'fallback-' + Date.now(), theme: 'natal', text: 'Quem vai dar mais trabalho hoje?' };
+        this.state.usedIds.add(item.id);
+        return item;
+      },
+
+      nextRound() {
+        this.clearTimers();
+        if (this.state.roundNumber >= this.state.roundQueue.length) {
+          this.showPodium();
+          return;
+        }
+        const mode = this.state.roundQueue[this.state.roundNumber];
+        this.state.roundNumber += 1;
+        this.state.currentMode = mode;
         this.state.votes = {};
         this.state.submissions = {};
-        this.state.currentOptions = Object.values(this.players).map(p => ({ id: p.id, label: p.name }));
+        this.state.voteMap = {};
+        this.state.currentBaseImg = null;
+        this.state.currentOptions = [];
+
+        const item = this.pickQuestion(mode);
+        this.state.currentItem = item;
+        const theme = THEMES.find(t => t.id === item.theme) || THEMES[Math.floor(Math.random() * THEMES.length)];
+        this.state.currentTheme = theme;
+
+        const modeTitles = {
+          who: '🎯 Quem da Sala?',
+          poll: '⚡ Polêmica da Ceia',
+          confession: '🤫 Confissão Secreta',
+          word: '💬 Na Berlinda!',
+          draw: '🎨 Desenho na Foto',
+          photo: '📸 Desafio de Careta',
+          finale: '🏆 GRAND FINALE — Passa o Desenho!'
+        };
+
+        this.state.phase = 'THEME_INTRO';
+        document.getElementById('host-header-status').textContent = `Rodada ${this.state.roundNumber}/${this.state.roundQueue.length} • ${modeTitles[mode]}`;
+        this.broadcastState();
 
         document.getElementById('host-main').innerHTML = `
-          <div class="glass rounded-3xl p-8 max-w-3xl w-full text-center space-y-4 animate-pop">
-            <div class="text-xs uppercase tracking-widest text-amber-300 font-bold">Rodada 1 • Quem da Sala?</div>
-            <h2 class="font-display text-3xl sm:text-4xl font-black text-white">${esc(item.text)}</h2>
-            <p class="text-slate-300 text-sm">Votem nos celulares! A sala está pronta.</p>
+          <div class="glass rounded-3xl p-8 sm:p-12 max-w-2xl w-full text-center space-y-5 animate-pop border-2 border-white/15">
+            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r ${theme.color} text-white font-bold text-sm shadow-lg">
+              <span>${theme.icon}</span> Cenário: ${esc(theme.name)}
+            </div>
+            <div class="text-xs uppercase tracking-widest text-slate-400 font-bold">
+              Rodada ${this.state.roundNumber} de ${this.state.roundQueue.length} ${mode === 'finale' ? '• PONTOS EM DOBRO!' : ''}
+            </div>
+            <h2 class="font-display text-4xl sm:text-5xl font-black text-white">${modeTitles[mode]}</h2>
+            <p class="text-slate-300 text-sm">Preparem os celulares...</p>
           </div>
         `;
+        AudioEngine.playReveal();
+
+        this.startAutoAdvance(() => {
+          if (mode === 'who') this.startWhoRound();
+          else if (mode === 'poll') this.startPollRound();
+          else if (mode === 'confession') this.startConfessionSubmit();
+          else if (mode === 'word') this.startWordSubmit();
+          else if (mode === 'draw') this.startDrawSubmit();
+          else if (mode === 'photo') this.startPhotoSubmit();
+          else if (mode === 'finale') this.startFinaleRound();
+        }, 3);
+      },
+
+      /* ---------- MODO 1: QUEM DA SALA ---------- */
+      startWhoRound() {
+        const players = Object.values(this.players);
+        this.state.phase = 'WHO_VOTE';
+        this.state.currentPrompt = this.state.currentItem.text;
+        this.state.currentOptions = players.map(p => ({ id: p.id, label: p.name, playerId: p.id }));
+        this.state.votes = {};
+
+        document.getElementById('host-main').innerHTML = `
+          <div class="w-full max-w-5xl space-y-5 animate-pop">
+            <div class="glass rounded-3xl p-6 sm:p-8 text-center space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <span class="px-3 py-1 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-200 text-xs font-bold">🎯 QUEM DA SALA?</span>
+                <div class="flex items-center gap-3">
+                  <span id="host-timer-num" class="font-mono text-3xl font-black text-amber-300">25s</span>
+                  <button onclick="HostEngine.skipTimer()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">⏭️ Encerrar</button>
+                </div>
+              </div>
+              <h2 class="font-display text-3xl sm:text-5xl font-black text-white leading-tight">${esc(this.state.currentPrompt)}</h2>
+              <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 pt-3">
+                ${players.map(p => `
+                  <div class="p-3 rounded-2xl bg-slate-900/75 border border-white/10 flex flex-col items-center gap-2">
+                    <img src="${esc(p.avatarImg)}" class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border-2 border-amber-400/70 shadow-md" />
+                    <span class="font-bold text-sm text-white truncate w-full">${esc(p.name)}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+            <div id="host-live-status" class="glass rounded-2xl p-4 text-center"></div>
+          </div>
+        `;
+        this.updateLiveCounterUI();
         this.broadcastState();
+        this.scheduleBots();
+        this.startCountdown(25, () => this.evaluateConsensusVotes('who'));
+      },
+
+      /* ---------- MODO 2: POLÊMICA A vs B ---------- */
+      startPollRound() {
+        const item = this.state.currentItem;
+        const optA = item.optA || 'Sim 👍';
+        const optB = item.optB || 'Não 👎';
+        this.state.phase = 'POLL_VOTE';
+        this.state.currentPrompt = item.text;
+        this.state.currentOptions = [
+          { id: 'A', label: optA },
+          { id: 'B', label: optB }
+        ];
+        this.state.votes = {};
+
+        document.getElementById('host-main').innerHTML = `
+          <div class="w-full max-w-5xl space-y-5 animate-pop">
+            <div class="glass rounded-3xl p-6 sm:p-8 text-center space-y-6">
+              <div class="flex items-center justify-between">
+                <span class="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-bold">⚡ POLÊMICA</span>
+                <div class="flex items-center gap-3">
+                  <span id="host-timer-num" class="font-mono text-3xl font-black text-amber-300">20s</span>
+                  <button onclick="HostEngine.skipTimer()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">⏭️ Encerrar</button>
+                </div>
+              </div>
+              <h2 class="font-display text-3xl sm:text-5xl font-black text-white leading-tight">${esc(item.text)}</h2>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="p-6 rounded-3xl bg-gradient-to-br from-emerald-600/35 to-teal-700/35 border-2 border-emerald-400/50 font-display text-2xl sm:text-3xl font-black text-emerald-100">
+                  🅰️ ${esc(optA)}
+                </div>
+                <div class="p-6 rounded-3xl bg-gradient-to-br from-rose-600/35 to-pink-700/35 border-2 border-rose-400/50 font-display text-2xl sm:text-3xl font-black text-rose-100">
+                  🅱️ ${esc(optB)}
+                </div>
+              </div>
+            </div>
+            <div id="host-live-status" class="glass rounded-2xl p-4 text-center"></div>
+          </div>
+        `;
+        this.updateLiveCounterUI();
+        this.broadcastState();
+        this.scheduleBots();
+        this.startCountdown(20, () => this.evaluateConsensusVotes('poll'));
+      },
+
+      /* ---------- MODO 3: CONFISSÃO SECRETA ---------- */
+      startConfessionSubmit() {
+        this.state.phase = 'CONFESSION_SUBMIT';
+        this.state.currentPrompt = this.state.currentItem.text;
+        this.state.submissions = {};
+
+        document.getElementById('host-main').innerHTML = `
+          <div class="w-full max-w-4xl space-y-5 animate-pop">
+            <div class="glass rounded-3xl p-6 sm:p-9 text-center space-y-4">
+              <div class="flex items-center justify-between">
+                <span class="px-3 py-1 rounded-full bg-purple-500/20 border border-purple-400/40 text-purple-200 text-xs font-bold">🤫 CONFISSÃO SECRETA</span>
+                <div class="flex items-center gap-3">
+                  <span id="host-timer-num" class="font-mono text-3xl font-black text-amber-300">40s</span>
+                  <button onclick="HostEngine.skipTimer()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">⏭️ Encerrar</button>
+                </div>
+              </div>
+              <h2 class="font-display text-3xl sm:text-4xl font-black text-white">${esc(this.state.currentPrompt)}</h2>
+              <p class="text-slate-300 text-sm">Escrevam em segredo no celular! Uma confissão será sorteada para a sala adivinhar o autor.</p>
+            </div>
+            <div id="host-live-status" class="glass rounded-2xl p-4 text-center"></div>
+          </div>
+        `;
+        this.updateLiveCounterUI();
+        this.broadcastState();
+        this.scheduleBots();
+        this.startCountdown(40, () => this.startConfessionVote());
+      },
+
+      startConfessionVote() {
+        const entries = Object.entries(this.state.submissions)
+          .filter(([, d]) => d && d.text && d.text.trim())
+          .map(([pid, d]) => ({ authorId: pid, text: d.text.trim() }));
+
+        if (!entries.length) {
+          const anyPid = Object.keys(this.players)[0];
+          entries.push({ authorId: anyPid, text: BOT_CONFESSIONS[Math.floor(Math.random() * BOT_CONFESSIONS.length)] });
+        }
+
+        const chosen = entries[Math.floor(Math.random() * entries.length)];
+        this.state.chosenConfession = chosen;
+        this.state.phase = 'CONFESSION_VOTE';
+        this.state.votes = {};
+        const players = Object.values(this.players);
+        this.state.currentPrompt = `Quem disse: "${chosen.text}"?`;
+        this.state.currentOptions = players.map(p => ({ id: p.id, label: p.name, playerId: p.id }));
+
+        document.getElementById('host-main').innerHTML = `
+          <div class="w-full max-w-5xl space-y-5 animate-pop">
+            <div class="glass rounded-3xl p-6 sm:p-9 text-center space-y-5 border-2 border-purple-400/35">
+              <div class="flex items-center justify-between">
+                <span class="px-3 py-1 rounded-full bg-purple-500/25 text-purple-200 text-xs font-bold">🕵️ QUEM CONFESSOU ISSO?</span>
+                <div class="flex items-center gap-3">
+                  <span id="host-timer-num" class="font-mono text-3xl font-black text-amber-300">25s</span>
+                  <button onclick="HostEngine.skipTimer()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">⏭️ Encerrar</button>
+                </div>
+              </div>
+              <div class="text-sm text-purple-300 font-bold uppercase">Sabia que alguém nesta sala confessou que...</div>
+              <blockquote class="font-display text-2xl sm:text-4xl font-black text-amber-200 bg-slate-950/75 p-6 rounded-3xl border border-amber-400/30">
+                “${esc(chosen.text)}”
+              </blockquote>
+              <div class="text-slate-300 text-sm">Adivinhe no celular quem foi o(a) autor(a)!</div>
+            </div>
+            <div id="host-live-status" class="glass rounded-2xl p-4 text-center"></div>
+          </div>
+        `;
+        AudioEngine.playReveal();
+        this.updateLiveCounterUI();
+        this.broadcastState();
+        this.scheduleBots();
+        this.startCountdown(25, () => this.evaluateConfessionReveal());
+      },
+
+      evaluateConfessionReveal() {
+        this.clearTimers();
+        this.state.phase = 'RESULT';
+        const chosen = this.state.chosenConfession;
+        const author = this.players[chosen.authorId];
+        const winners = [];
+
+        Object.entries(this.state.votes).forEach(([pid, v]) => {
+          if (pid === chosen.authorId) return;
+          if (v.choice === chosen.authorId) {
+            const pts = v.joker ? 1400 : 700;
+            if (this.players[pid]) this.players[pid].score += pts;
+            winners.push({ player: this.players[pid], pts, joker: v.joker });
+          }
+        });
+
+        let disguiseBonus = false;
+        if (!winners.length && author) {
+          author.score += 600;
+          disguiseBonus = true;
+        }
+        if (this.state.isCoop) {
+          this.state.coopMaxPossible += 700;
+          if (winners.length) this.state.coopScore += 700;
+        }
+
+        AudioEngine.playConsensus();
+        if (typeof confetti === 'function') confetti({ particleCount: 70, spread: 70, origin: { y: 0.6 } });
+        this.broadcastState();
+
+        document.getElementById('host-main').innerHTML = `
+          <div class="glass rounded-3xl p-6 sm:p-8 max-w-3xl w-full text-center space-y-5 animate-pop">
+            <div class="text-xs uppercase tracking-widest text-purple-300 font-bold">🕵️ A VERDADE VEIO À TONA!</div>
+            <div class="text-slate-300 italic text-base">“${esc(chosen.text)}”</div>
+            ${author ? `
+              <div class="flex flex-col items-center gap-3 py-2">
+                <img src="${esc(author.avatarImg)}" class="w-28 h-28 sm:w-32 sm:h-32 rounded-3xl object-cover border-4 border-amber-400 shadow-2xl" />
+                <div class="font-display text-3xl sm:text-4xl font-black text-amber-300">FOI ${esc(author.name.toUpperCase())}! 😱</div>
+              </div>
+            ` : ''}
+            ${winners.length ? `
+              <div class="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-400/35">
+                <div class="text-xs font-bold uppercase text-emerald-300 mb-2">Acertaram na mosca:</div>
+                <div class="flex flex-wrap justify-center gap-2">
+                  ${winners.map(w => `<span class="px-3 py-1 rounded-full bg-emerald-500/25 text-emerald-100 text-xs font-bold">${esc(w.player?.name)} +${w.pts} ${w.joker ? '🃏2x' : ''}</span>`).join('')}
+                </div>
+              </div>
+            ` : `
+              <div class="p-4 rounded-2xl bg-amber-500/15 border border-amber-400/40 text-amber-200 font-bold text-sm">
+                🎭 Ninguém acertou! ${esc(author?.name || '')} ganhou +600 pts de Mestre do Disfarce!
+              </div>
+            `}
+            ${this.renderAutoFooter('Ver Placar 🏆')}
+          </div>
+        `;
+        this.startAutoAdvance(() => this.showScoreboard());
+      },
+
+      /* ---------- MODO 4: NA BERLINDA (COMPLETE A FRASE) ---------- */
+      startWordSubmit() {
+        const players = Object.values(this.players);
+        const target = players[Math.floor(Math.random() * players.length)];
+        this.state.targetPlayerId = target.id;
+        this.state.phase = 'WORD_SUBMIT';
+        this.state.currentPrompt = this.state.currentItem.text.replace(/\[NOME\]/g, target.name);
+        this.state.submissions = {};
+
+        document.getElementById('host-main').innerHTML = `
+          <div class="w-full max-w-4xl space-y-5 animate-pop">
+            <div class="glass rounded-3xl p-6 sm:p-8 text-center space-y-4">
+              <div class="flex items-center justify-between">
+                <span class="px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-200 text-xs font-bold">💬 NA BERLINDA</span>
+                <div class="flex items-center gap-3">
+                  <span id="host-timer-num" class="font-mono text-3xl font-black text-amber-300">35s</span>
+                  <button onclick="HostEngine.skipTimer()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">⏭️ Encerrar</button>
+                </div>
+              </div>
+              <div class="flex flex-col items-center gap-2">
+                <img src="${esc(target.avatarImg)}" class="w-24 h-24 rounded-3xl object-cover border-4 border-sky-400 shadow-xl" />
+                <div class="text-xs font-bold uppercase text-sky-300">${esc(target.name)} está na berlinda!</div>
+              </div>
+              <h2 class="font-display text-2xl sm:text-4xl font-black text-white">${esc(this.state.currentPrompt)}</h2>
+            </div>
+            <div id="host-live-status" class="glass rounded-2xl p-4 text-center"></div>
+          </div>
+        `;
+        this.updateLiveCounterUI();
+        this.broadcastState();
+        this.scheduleBots();
+        this.startCountdown(35, () => this.startWordVote());
+      },
+
+      startWordVote() {
+        const entries = Object.entries(this.state.submissions)
+          .filter(([, d]) => d && d.text && d.text.trim())
+          .map(([pid, d], idx) => ({ id: 'ans-' + idx, authorId: pid, label: d.text.trim() }));
+
+        if (!entries.length) {
+          entries.push({ id: 'ans-0', authorId: Object.keys(this.players)[0], label: BOT_WORD_ANSWERS[0] });
+        }
+        entries.sort(() => Math.random() - 0.5);
+
+        this.state.phase = 'WORD_VOTE';
+        this.state.votes = {};
+        this.state.currentOptions = entries;
+        this.state.voteMap = {};
+        entries.forEach(e => { this.state.voteMap[e.id] = e; });
+
+        document.getElementById('host-main').innerHTML = `
+          <div class="w-full max-w-5xl space-y-5 animate-pop">
+            <div class="glass rounded-3xl p-6 sm:p-8 text-center space-y-5">
+              <div class="flex items-center justify-between">
+                <span class="px-3 py-1 rounded-full bg-sky-500/25 text-sky-200 text-xs font-bold">💬 VOTE NA MELHOR RESPOSTA</span>
+                <div class="flex items-center gap-3">
+                  <span id="host-timer-num" class="font-mono text-3xl font-black text-amber-300">25s</span>
+                  <button onclick="HostEngine.skipTimer()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">⏭️ Encerrar</button>
+                </div>
+              </div>
+              <h2 class="font-display text-2xl sm:text-3xl font-black text-white">${esc(this.state.currentPrompt)}</h2>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
+                ${entries.map((e, i) => `
+                  <div class="p-4 rounded-2xl bg-slate-900/80 border border-white/15 flex items-center gap-3">
+                    <span class="w-8 h-8 rounded-xl bg-amber-400 text-slate-950 font-black flex items-center justify-center shrink-0">${i + 1}</span>
+                    <span class="font-bold text-white text-base sm:text-lg">${esc(e.label)}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+            <div id="host-live-status" class="glass rounded-2xl p-4 text-center"></div>
+          </div>
+        `;
+        AudioEngine.playReveal();
+        this.updateLiveCounterUI();
+        this.broadcastState();
+        this.scheduleBots();
+        this.startCountdown(25, () => this.evaluateConsensusVotes('word'));
+      },
+
+      /* ---------- MODO 5: DESENHO NA FOTO ---------- */
+      startDrawSubmit() {
+        const players = Object.values(this.players);
+        const target = players[Math.floor(Math.random() * players.length)];
+        this.state.targetPlayerId = target.id;
+        this.state.phase = 'DRAW_SUBMIT';
+        this.state.currentPrompt = this.state.currentItem.text.replace(/\[NOME\]/g, target.name);
+        this.state.currentBaseImg = target.avatarImg;
+        this.state.submissions = {};
+
+        document.getElementById('host-main').innerHTML = `
+          <div class="w-full max-w-4xl space-y-5 animate-pop">
+            <div class="glass rounded-3xl p-6 sm:p-8 text-center space-y-4">
+              <div class="flex items-center justify-between">
+                <span class="px-3 py-1 rounded-full bg-pink-500/20 border border-pink-400/40 text-pink-200 text-xs font-bold">🎨 DESENHO NA FOTO</span>
+                <div class="flex items-center gap-3">
+                  <span id="host-timer-num" class="font-mono text-3xl font-black text-amber-300">45s</span>
+                  <button onclick="HostEngine.skipTimer()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">⏭️ Encerrar</button>
+                </div>
+              </div>
+              <img src="${esc(target.avatarImg)}" class="w-24 h-24 rounded-3xl object-cover mx-auto border-4 border-pink-400 shadow-xl" />
+              <h2 class="font-display text-2xl sm:text-4xl font-black text-white">${esc(this.state.currentPrompt)}</h2>
+              <p class="text-slate-300 text-sm">Usem os pincéis e adesivos no celular para criar uma obra de arte!</p>
+            </div>
+            <div id="host-live-status" class="glass rounded-2xl p-4 text-center"></div>
+          </div>
+        `;
+        this.updateLiveCounterUI();
+        this.broadcastState();
+        this.scheduleBots();
+        this.startCountdown(45, () => this.startGalleryVote('DRAW_VOTE', '🎨 VOTE NO MELHOR DESENHO', 'Obra'));
+      },
+
+      /* ---------- MODO 6: DESAFIO DE CARETA ---------- */
+      startPhotoSubmit() {
+        this.state.phase = 'PHOTO_SUBMIT';
+        this.state.currentPrompt = this.state.currentItem.text;
+        this.state.submissions = {};
+
+        document.getElementById('host-main').innerHTML = `
+          <div class="w-full max-w-4xl space-y-5 animate-pop">
+            <div class="glass rounded-3xl p-6 sm:p-8 text-center space-y-4">
+              <div class="flex items-center justify-between">
+                <span class="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-bold">📸 DESAFIO DE CARETA</span>
+                <div class="flex items-center gap-3">
+                  <span id="host-timer-num" class="font-mono text-3xl font-black text-amber-300">35s</span>
+                  <button onclick="HostEngine.skipTimer()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">⏭️ Encerrar</button>
+                </div>
+              </div>
+              <div class="text-5xl">🤪📸</div>
+              <h2 class="font-display text-2xl sm:text-4xl font-black text-white">${esc(this.state.currentPrompt)}</h2>
+              <p class="text-slate-300 text-sm">Caprichem na careta pelo celular!</p>
+            </div>
+            <div id="host-live-status" class="glass rounded-2xl p-4 text-center"></div>
+          </div>
+        `;
+        this.updateLiveCounterUI();
+        this.broadcastState();
+        this.scheduleBots();
+        this.startCountdown(35, () => this.startGalleryVote('PHOTO_VOTE', '📸 VOTE NA MELHOR CARETA', 'Careta'));
+      },
+
+      /* ---------- MODO 7: GRAND FINALE — PASSA O DESENHO ---------- */
+      startFinaleRound() {
+        const players = Object.values(this.players);
+        const prompts = (DB.finale || DEFAULT_DB.finale).filter(f => f.active !== false);
+        this.state.finaleStage = 1;
+        this.state.finaleWorks = {};
+        this.state.finaleAssignments = {};
+
+        players.forEach((p, idx) => {
+          const pr = prompts[idx % prompts.length]?.text || 'Papai Noel demitido';
+          const workId = 'work-' + idx;
+          this.state.finaleWorks[workId] = {
+            id: workId,
+            targetId: p.id,
+            prompt: pr,
+            currentImg: p.avatarImg,
+            contributors: []
+          };
+          this.state.finaleAssignments[p.id] = workId;
+        });
+
+        this.runFinaleStage(1);
+      },
+
+      runFinaleStage(stage) {
+        this.state.finaleStage = stage;
+        this.state.phase = 'FINALE_DRAW';
+        this.state.submissions = {};
+        const players = Object.values(this.players);
+
+        if (stage === 2) {
+          // Rotaciona os desenhos para o próximo jogador sabotar/finalizar!
+          const workIds = Object.keys(this.state.finaleWorks);
+          players.forEach((p, idx) => {
+            this.state.finaleAssignments[p.id] = workIds[(idx + 1) % workIds.length];
+          });
+        }
+
+        document.getElementById('host-main').innerHTML = `
+          <div class="w-full max-w-4xl space-y-5 animate-pop">
+            <div class="glass rounded-3xl p-6 sm:p-9 text-center space-y-4 border-2 border-amber-400/50">
+              <div class="flex items-center justify-between">
+                <span class="px-3 py-1 rounded-full bg-amber-400/25 text-amber-200 text-xs font-bold">🏆 GRAND FINALE • ETAPA ${stage}/2</span>
+                <div class="flex items-center gap-3">
+                  <span id="host-timer-num" class="font-mono text-3xl font-black text-amber-300">${stage === 1 ? 30 : 25}s</span>
+                  <button onclick="HostEngine.skipTimer()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">⏭️ Encerrar</button>
+                </div>
+              </div>
+              <div class="text-5xl">${stage === 1 ? '🎨🔥' : '😈🔄'}</div>
+              <h2 class="font-display text-3xl sm:text-4xl font-black text-amber-300">
+                ${stage === 1 ? 'Comecem a transformar a foto no celular!' : 'TROCOU! Agora termine (ou sabote) o desenho do colega!'}
+              </h2>
+            </div>
+            <div id="host-live-status" class="glass rounded-2xl p-4 text-center"></div>
+          </div>
+        `;
+        this.updateLiveCounterUI();
+        this.broadcastState();
+        this.scheduleBots();
+        this.startCountdown(stage === 1 ? 30 : 25, () => {
+          Object.entries(this.state.submissions).forEach(([pid, d]) => {
+            const wid = this.state.finaleAssignments[pid];
+            if (wid && this.state.finaleWorks[wid] && d && d.image) {
+              this.state.finaleWorks[wid].currentImg = d.image;
+              this.state.finaleWorks[wid].contributors.push(pid);
+            }
+          });
+          if (stage === 1) {
+            this.runFinaleStage(2);
+          } else {
+            this.startFinaleVote();
+          }
+        });
+      },
+
+      startFinaleVote() {
+        const works = Object.values(this.state.finaleWorks);
+        this.state.phase = 'FINALE_VOTE';
+        this.state.votes = {};
+        this.state.currentPrompt = '🏆 Qual obra do Grand Finale merece vencer (2x Pontos)?';
+        this.state.voteMap = {};
+        this.state.currentOptions = works.map((w, i) => {
+          const opt = {
+            id: w.id,
+            label: `Obra #${i + 1}: ${w.prompt}`,
+            image: w.currentImg,
+            authorId: w.contributors[w.contributors.length - 1] || w.targetId,
+            subtitle: `${this.players[w.targetId]?.name || ''} como "${w.prompt}"`
+          };
+          this.state.voteMap[w.id] = opt;
+          return opt;
+        });
+
+        this.renderGalleryVoteUI('🏆 GRAND FINALE — VOTE NA MELHOR OBRA (2x PONTOS)', this.state.currentOptions, 25, () => this.evaluateConsensusVotes('finale'));
+      },
+
+      startGalleryVote(phaseName, titleText, prefixLabel) {
+        const entries = Object.entries(this.state.submissions)
+          .filter(([, d]) => d && d.image)
+          .map(([pid, d], i) => ({
+            id: 'gal-' + i,
+            authorId: pid,
+            label: `${prefixLabel} #${i + 1}`,
+            image: d.image
+          }));
+
+        if (!entries.length) {
+          const p0 = Object.values(this.players)[0];
+          entries.push({ id: 'gal-0', authorId: p0.id, label: `${prefixLabel} #1`, image: p0.avatarImg });
+        }
+        entries.sort(() => Math.random() - 0.5);
+        entries.forEach((e, i) => { e.label = `${prefixLabel} #${i + 1}`; });
+
+        this.state.phase = phaseName;
+        this.state.votes = {};
+        this.state.currentOptions = entries.map(e => ({ id: e.id, label: e.label, authorId: e.authorId }));
+        this.state.voteMap = {};
+        entries.forEach(e => { this.state.voteMap[e.id] = e; });
+
+        const modeKey = phaseName === 'DRAW_VOTE' ? 'draw' : 'photo';
+        this.renderGalleryVoteUI(titleText, entries, 25, () => this.evaluateConsensusVotes(modeKey));
+      },
+
+      renderGalleryVoteUI(titleText, entries, seconds, onEnd) {
+        document.getElementById('host-main').innerHTML = `
+          <div class="w-full max-w-6xl space-y-4 animate-pop">
+            <div class="glass rounded-3xl p-5 sm:p-6 text-center space-y-4">
+              <div class="flex items-center justify-between">
+                <span class="px-3 py-1 rounded-full bg-amber-400/20 text-amber-200 text-xs font-bold">${esc(titleText)}</span>
+                <div class="flex items-center gap-3">
+                  <span id="host-timer-num" class="font-mono text-3xl font-black text-amber-300">${seconds}s</span>
+                  <button onclick="HostEngine.skipTimer()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">⏭️ Encerrar</button>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                ${entries.map((e, i) => `
+                  <div class="p-3 rounded-2xl bg-slate-950/85 border border-white/15 flex flex-col items-center gap-2">
+                    <div class="w-full flex items-center justify-between px-1">
+                      <span class="px-2.5 py-0.5 rounded-lg bg-amber-400 text-slate-950 font-black text-xs">#${i + 1}</span>
+                      <span class="text-xs text-slate-300 font-bold truncate">${esc(e.subtitle || e.label)}</span>
+                    </div>
+                    <img src="${esc(e.image)}" class="w-full h-48 sm:h-56 object-contain rounded-xl bg-slate-900" />
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+            <div id="host-live-status" class="glass rounded-2xl p-4 text-center"></div>
+          </div>
+        `;
+        AudioEngine.playReveal();
+        this.updateLiveCounterUI();
+        this.broadcastState();
+        this.scheduleBots();
+        this.startCountdown(seconds, onEnd);
+      },
+
+      /* ---------- AVALIAÇÃO: CONSENSO / MAIORIA / ANARQUIA ---------- */
+      evaluateConsensusVotes(modeKey) {
+        this.clearTimers();
+        this.state.phase = 'RESULT';
+        const mult = modeKey === 'finale' ? 2 : 1;
+
+        const tally = {};
+        const votersByOpt = {};
+        Object.entries(this.state.votes).forEach(([pid, v]) => {
+          tally[v.choice] = (tally[v.choice] || 0) + 1;
+          if (!votersByOpt[v.choice]) votersByOpt[v.choice] = [];
+          votersByOpt[v.choice].push({ pid, joker: v.joker });
+        });
+
+        const totalVotes = Object.keys(this.state.votes).length;
+        const ranked = Object.entries(tally).sort((a, b) => b[1] - a[1]);
+
+        let status = 'ANARCHY'; // CONSENSUS | MAJORITY | ANARCHY
+        let winningIds = [];
+
+        if (totalVotes > 0) {
+          const topCount = ranked[0][1];
+          const topEntries = ranked.filter(([, c]) => c === topCount);
+          if (ranked.length === 1 && totalVotes >= 2) {
+            status = 'CONSENSUS';
+            winningIds = [ranked[0][0]];
+          } else if (topCount >= 2 && topEntries.length === 1) {
+            status = 'MAJORITY';
+            winningIds = [ranked[0][0]];
+          } else if (totalVotes === 1) {
+            status = 'MAJORITY';
+            winningIds = [ranked[0][0]];
+          } else {
+            status = 'ANARCHY';
+          }
+        }
+
+        const basePts = status === 'CONSENSUS' ? 1000 * mult : (status === 'MAJORITY' ? 500 * mult : 0);
+        const pointsAwarded = {};
+
+        if (basePts > 0) {
+          winningIds.forEach(wid => {
+            (votersByOpt[wid] || []).forEach(({ pid, joker }) => {
+              const pts = joker ? basePts * 2 : basePts;
+              if (this.players[pid]) this.players[pid].score += pts;
+              pointsAwarded[pid] = pts;
+            });
+            // Bônus para o autor da resposta/desenho/careta vencedor
+            const meta = this.state.voteMap[wid];
+            if (meta && meta.authorId && this.players[meta.authorId]) {
+              const bonus = 400 * mult;
+              this.players[meta.authorId].score += bonus;
+              pointsAwarded[meta.authorId] = (pointsAwarded[meta.authorId] || 0) + bonus;
+            }
+          });
+        }
+
+        if (this.state.isCoop) {
+          this.state.coopMaxPossible += 1000 * mult;
+          if (status === 'CONSENSUS') this.state.coopScore += 1000 * mult;
+        }
+
+        if (status === 'CONSENSUS') {
+          AudioEngine.playConsensus();
+          if (typeof confetti === 'function') confetti({ particleCount: 90, spread: 80, origin: { y: 0.55 } });
+        } else if (status === 'ANARCHY') {
+          AudioEngine.playAnarchy();
+        } else {
+          AudioEngine.playReveal();
+        }
+
+        const banner = {
+          CONSENSUS: { cls: 'from-amber-400 to-emerald-400 text-slate-950', text: `🔥 CONSENSO TOTAL! (+${1000 * mult} pts)` },
+          MAJORITY: { cls: 'from-sky-400 to-indigo-400 text-slate-950', text: `👏 MAIORIA VENCEU! (+${500 * mult} pts)` },
+          ANARCHY: { cls: 'from-rose-600 to-red-700 text-white animate-shake', text: '💀 ANARQUIA TOTAL! Ninguém pontuou!' }
+        }[status];
+
+        const winnerId = winningIds[0] || (ranked[0] ? ranked[0][0] : null);
+        const winnerMeta = winnerId ? this.state.voteMap[winnerId] : null;
+        const winnerPlayer = (modeKey === 'who' && winnerId) ? this.players[winnerId] : null;
+
+        this.broadcastState();
+
+        document.getElementById('host-main').innerHTML = `
+          <div class="glass rounded-3xl p-6 sm:p-8 max-w-4xl w-full text-center space-y-5 animate-pop">
+            <div class="inline-block px-5 py-2 rounded-2xl bg-gradient-to-r ${banner.cls} font-display font-black text-lg sm:text-2xl shadow-xl">
+              ${banner.text}
+            </div>
+            <div class="text-slate-300 text-sm sm:text-base font-semibold">${esc(this.state.currentPrompt)}</div>
+
+            ${winnerPlayer ? `
+              <div class="flex flex-col items-center gap-2 py-1">
+                <img src="${esc(winnerPlayer.avatarImg)}" class="w-28 h-28 sm:w-32 sm:h-32 rounded-3xl object-cover border-4 border-amber-400 shadow-2xl" />
+                <div class="font-display text-3xl sm:text-4xl font-black text-amber-300">${esc(winnerPlayer.name)}</div>
+              </div>
+            ` : ''}
+
+            ${winnerMeta && winnerMeta.image ? `
+              <div class="flex flex-col items-center gap-2">
+                <img src="${esc(winnerMeta.image)}" class="max-h-64 rounded-2xl border-4 border-amber-400 shadow-2xl bg-slate-950" />
+                <div class="text-sm font-bold text-amber-200">
+                  ${esc(winnerMeta.subtitle || winnerMeta.label)}
+                  ${winnerMeta.authorId && this.players[winnerMeta.authorId] ? ` • por ${esc(this.players[winnerMeta.authorId].name)}` : ''}
+                </div>
+              </div>
+            ` : ''}
+
+            <!-- Barras de votação -->
+            <div class="space-y-2.5 text-left max-w-2xl mx-auto">
+              ${ranked.map(([optId, count]) => {
+                const pct = totalVotes ? Math.round((count / totalVotes) * 100) : 0;
+                const optObj = this.state.currentOptions.find(o => o.id === optId);
+                const pObj = modeKey === 'who' ? this.players[optId] : null;
+                const label = optObj ? optObj.label : (pObj ? pObj.name : optId);
+                const voters = (votersByOpt[optId] || []).map(v => this.players[v.pid]).filter(Boolean);
+                const isWin = winningIds.includes(optId);
+                return `
+                  <div class="p-3 rounded-2xl bg-slate-900/80 border ${isWin ? 'border-amber-400/70' : 'border-white/10'}">
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                      <div class="flex items-center gap-2.5 min-w-0">
+                        ${pObj ? `<img src="${esc(pObj.avatarImg)}" class="w-10 h-10 rounded-xl object-cover border border-amber-400/50 shrink-0" />` : ''}
+                        <span class="font-bold text-white text-sm sm:text-base truncate">${esc(label)}</span>
+                      </div>
+                      <span class="font-mono font-black text-amber-300 shrink-0">${count} voto${count > 1 ? 's' : ''} (${pct}%)</span>
+                    </div>
+                    <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden mb-2">
+                      <div class="h-full rounded-full ${isWin ? 'bg-gradient-to-r from-amber-400 to-emerald-400' : 'bg-slate-500'}" style="width:${pct}%"></div>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                      ${voters.map(vp => `
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 text-[11px] font-semibold text-slate-200">
+                          <img src="${esc(vp.avatarImg)}" class="w-4 h-4 rounded-full object-cover" />
+                          ${esc(vp.name)} ${pointsAwarded[vp.id] ? `<b class="text-emerald-300">+${pointsAwarded[vp.id]}</b>` : ''}
+                        </span>
+                      `).join('')}
+                    </div>
+                  </div>
+                `;
+              }).join('') || '<div class="text-center text-slate-400 py-4">Nenhum voto recebido nesta rodada.</div>'}
+            </div>
+
+            ${this.renderAutoFooter(this.state.roundNumber >= this.state.roundQueue.length ? 'Ver Pódio Final 🏆' : 'Ver Placar 📊')}
+          </div>
+        `;
+        this.startAutoAdvance(() => this.showScoreboard());
+      },
+
+      /* ---------- PLACAR INTERMEDIÁRIO ---------- */
+      showScoreboard() {
+        this.clearTimers();
+        if (this.state.roundNumber >= this.state.roundQueue.length) {
+          this.showPodium();
+          return;
+        }
+        this.state.phase = 'SCOREBOARD';
+        this.broadcastState();
+        const sorted = Object.values(this.players).sort((a, b) => (b.score || 0) - (a.score || 0));
+
+        if (this.state.isCoop) {
+          const pct = this.state.coopMaxPossible ? Math.round((this.state.coopScore / this.state.coopMaxPossible) * 100) : 100;
+          document.getElementById('host-main').innerHTML = `
+            <div class="glass rounded-3xl p-8 max-w-2xl w-full text-center space-y-5 animate-pop">
+              <div class="text-xs uppercase tracking-widest text-pink-300 font-bold">💘 MODO COOPERATIVO — SINTONIA</div>
+              <div class="flex justify-center gap-6">
+                ${sorted.map(p => `
+                  <div class="flex flex-col items-center gap-2">
+                    <img src="${esc(p.avatarImg)}" class="w-20 h-20 rounded-2xl object-cover border-2 border-pink-400" />
+                    <span class="font-bold text-white">${esc(p.name)}</span>
+                  </div>
+                `).join('')}
+              </div>
+              <div class="font-display text-5xl font-black text-amber-300">${pct}% de Sintonia</div>
+              <div class="w-full h-5 rounded-full bg-slate-900 overflow-hidden border border-white/15">
+                <div class="h-full bg-gradient-to-r from-pink-500 via-rose-400 to-amber-300" style="width:${pct}%"></div>
+              </div>
+              ${this.renderAutoFooter('Próxima Rodada ➡️')}
+            </div>
+          `;
+        } else {
+          document.getElementById('host-main').innerHTML = `
+            <div class="glass rounded-3xl p-6 sm:p-8 max-w-3xl w-full space-y-5 animate-pop">
+              <div class="text-center">
+                <div class="text-xs uppercase tracking-widest text-amber-300 font-bold">📊 Placar Geral</div>
+                <h2 class="font-display text-3xl font-black text-white">Após Rodada ${this.state.roundNumber} de ${this.state.roundQueue.length}</h2>
+              </div>
+              <div class="space-y-2.5">
+                ${sorted.map((p, i) => `
+                  <div class="p-3 rounded-2xl flex items-center justify-between gap-3 ${i === 0 ? 'bg-amber-400/20 border-2 border-amber-400' : 'bg-slate-900/75 border border-white/10'}">
+                    <div class="flex items-center gap-3 min-w-0">
+                      <span class="font-display text-2xl font-black w-8 text-center ${i === 0 ? 'text-amber-300' : 'text-slate-400'}">${i === 0 ? '👑' : '#' + (i + 1)}</span>
+                      <img src="${esc(p.avatarImg)}" class="w-14 h-14 rounded-2xl object-cover border-2 border-white/20 shrink-0" />
+                      <div class="min-w-0">
+                        <div class="font-bold text-white text-base sm:text-lg truncate">${esc(p.name)}</div>
+                        <div class="text-xs text-slate-400">🃏 ${p.jokers ?? 0} coringas restantes</div>
+                      </div>
+                    </div>
+                    <div class="font-display text-2xl sm:text-3xl font-black text-amber-300 shrink-0">${p.score || 0} <span class="text-xs text-slate-400">pts</span></div>
+                  </div>
+                `).join('')}
+              </div>
+              ${this.renderAutoFooter('Próxima Rodada ➡️')}
+            </div>
+          `;
+        }
+        this.startAutoAdvance(() => this.nextRound());
+      },
+
+      /* ---------- PÓDIO FINAL ---------- */
+      showPodium() {
+        this.clearTimers();
+        this.state.phase = 'PODIUM';
+        this.broadcastState();
+        AudioEngine.playWin();
+        if (typeof confetti === 'function') {
+          confetti({ particleCount: 140, spread: 100, origin: { y: 0.5 } });
+        }
+
+        const sorted = Object.values(this.players).sort((a, b) => (b.score || 0) - (a.score || 0));
+        const champ = sorted[0];
+
+        document.getElementById('host-header-status').textContent = '🏆 Fim de Jogo!';
+        document.getElementById('host-main').innerHTML = `
+          <div class="glass rounded-3xl p-6 sm:p-10 max-w-4xl w-full text-center space-y-6 animate-pop border-2 border-amber-400/50">
+            <div class="text-xs uppercase tracking-widest text-amber-300 font-bold">🎄 FIM DA PARTIDA DE NATAL 🏆</div>
+            ${champ ? `
+              <div class="flex flex-col items-center gap-3">
+                <div class="text-5xl">👑</div>
+                <img src="${esc(champ.avatarImg)}" class="w-32 h-32 sm:w-36 sm:h-36 rounded-3xl object-cover border-4 border-amber-400 shadow-2xl" />
+                <h2 class="font-display text-4xl sm:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-rose-400">
+                  ${esc(champ.name)} VENCEU!
+                </h2>
+                <div class="font-display text-2xl font-extrabold text-emerald-300">${champ.score || 0} pontos</div>
+              </div>
+            ` : ''}
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-2xl mx-auto text-left">
+              ${sorted.map((p, i) => `
+                <div class="p-3 rounded-2xl bg-slate-900/80 border border-white/10 flex items-center justify-between">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="font-black text-lg text-amber-300 w-7">${['🥇', '🥈', '🥉'][i] || '#' + (i + 1)}</span>
+                    <img src="${esc(p.avatarImg)}" class="w-12 h-12 rounded-xl object-cover" />
+                    <span class="font-bold text-white truncate">${esc(p.name)}</span>
+                  </div>
+                  <span class="font-display font-black text-amber-300">${p.score || 0} pts</span>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="flex flex-wrap justify-center gap-3 pt-2">
+              <button onclick="HostEngine.playAgain()" class="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-display font-black text-base shadow-lg">
+                🔄 Jogar Novamente (Mesma Sala)
+              </button>
+              <button onclick="HostEngine.state.phase='LOBBY'; HostEngine.renderLobby(Boolean(NetworkLayer.mqttReady)); HostEngine.broadcastState();" class="px-5 py-3.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-base">
+                ⚙️ Voltar ao Lobby
+              </button>
+            </div>
+          </div>
+        `;
       },
 
       confirmExit() {
         showConfirm('Sair da Sala?', 'Isso encerrará a sala atual na TV.', () => {
-          clearInterval(this.state.timerInterval);
-          clearInterval(this.state.autoInterval);
+          this.clearTimers();
           NetworkLayer.closeLocalChannel();
           NetworkLayer.closeMqttChannel();
           switchView('view-landing');
@@ -1381,16 +2705,19 @@
     playerId: '',
     playerName: '',
     avatarImg: '',
-    usingLocal: false,
-    conn: null,
+    hasJoined: false,
+    joinRetryTimer: null,
     keepaliveTimer: null,
     cameraStream: null,
     currentFilter: 'natal',
+    roster: {},
+    useJokerNext: false,
     drawCtx: null,
+    drawBaseImg: null,
     drawing: false,
     lastPt: null,
     drawColor: '#FACC15',
-    drawSize: 7,
+    drawSize: 8,
     drawHistory: [],
     lastState: null,
 
@@ -1424,10 +2751,14 @@
     showJoinScreen(prefillRoom = '') {
       AudioEngine.ensure();
       this.stopCamera();
+      clearInterval(this.joinRetryTimer);
+      clearInterval(this.keepaliveTimer);
+      this.hasJoined = false;
       switchView('view-client');
+
       const profile = this.loadProfile();
       this.playerId = profile.playerId;
-      const defaultAvatar = profile.avatarImg || AvatarEngine.generateFunAvatar(profile.name || 'Natal');
+      const defaultAvatar = profile.avatarImg || AvatarEngine.generatePresetAvatar(Math.floor(Math.random() * AvatarEngine.PRESETS.length));
       this.avatarImg = defaultAvatar;
 
       document.getElementById('client-my-name').textContent = profile.name || 'Convidado';
@@ -1438,7 +2769,7 @@
         <div class="glass rounded-3xl p-5 space-y-4 animate-pop">
           <div class="text-center">
             <h2 class="font-display text-2xl font-black text-white">📱 Entrar na Sala</h2>
-            <p class="text-xs text-slate-400">Digite o código da TV, seu nome e tire uma selfie com filtro.</p>
+            <p class="text-xs text-slate-400">Escolha seu avatar, tire uma selfie ou aplique um filtro!</p>
           </div>
 
           <div class="grid grid-cols-2 gap-3">
@@ -1452,14 +2783,15 @@
             </label>
           </div>
 
-          <div class="p-3 rounded-2xl bg-slate-900/80 border border-white/10 space-y-3">
-            <div class="flex items-center gap-3">
-              <img id="join-preview-img" src="${esc(defaultAvatar)}" alt="Preview" class="w-20 h-20 rounded-2xl object-cover border-2 border-amber-400 shrink-0" />
+          <div class="p-3.5 rounded-2xl bg-slate-900/80 border border-white/10 space-y-3">
+            <div class="flex items-center gap-3.5">
+              <img id="join-preview-img" src="${esc(defaultAvatar)}" alt="Preview" class="w-24 h-24 rounded-2xl object-cover border-2 border-amber-400 shadow-lg shrink-0 bg-slate-800" />
               <div class="flex-1 space-y-2">
                 <div class="flex gap-2">
-                  <button type="button" onclick="ClientUI.toggleJoinCamera()" class="flex-1 py-2 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">📷 Câmera</button>
-                  <button type="button" onclick="ClientUI.randomizeAvatar()" class="flex-1 py-2 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">🎲 Avatar</button>
+                  <button type="button" onclick="ClientUI.toggleJoinCamera()" class="flex-1 py-2 px-2.5 rounded-xl bg-rose-600/80 hover:bg-rose-500 text-white text-xs font-bold">📷 Selfie</button>
+                  <button type="button" onclick="ClientUI.randomizeAvatar()" class="flex-1 py-2 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">🎲 Sortear</button>
                 </div>
+                <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Filtros na foto:</div>
                 <div class="flex flex-wrap gap-1">
                   ${['natal', 'olhao', 'pixel', 'procurado', 'thug'].map(f => `
                     <button type="button" onclick="ClientUI.setFilter('${f}')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-amber-500/30 text-[11px] font-bold capitalize">${f}</button>
@@ -1467,13 +2799,26 @@
                 </div>
               </div>
             </div>
+
+            <!-- Grade rápida de personagens nítidos -->
+            <div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1.5">Ou escolha seu personagem:</div>
+              <div class="grid grid-cols-6 gap-1.5">
+                ${AvatarEngine.PRESETS.map((pr, idx) => `
+                  <button type="button" onclick="ClientUI.selectPresetAvatar(${idx})" title="${esc(pr.name)}" class="aspect-square rounded-xl flex items-center justify-center text-2xl border border-white/15 hover:scale-105 active:scale-95 transition" style="background:linear-gradient(135deg,${pr.bg1},${pr.bg2})">
+                    ${pr.emoji}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
             <div id="join-camera-wrap" class="hidden space-y-2">
               <video id="join-video" autoplay playsinline muted class="w-full rounded-xl bg-black max-h-48 object-cover"></video>
-              <button type="button" onclick="ClientUI.captureJoinSelfie()" class="w-full py-2 rounded-xl bg-amber-400 text-slate-950 font-black text-xs">📸 Capturar Selfie</button>
+              <button type="button" onclick="ClientUI.captureJoinSelfie()" class="w-full py-2.5 rounded-xl bg-amber-400 text-slate-950 font-black text-xs">📸 Capturar Selfie</button>
             </div>
           </div>
 
-          <button onclick="ClientUI.connect(false)" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-display font-black text-lg shadow-lg hover:brightness-110 transition">
+          <button onclick="ClientUI.connect(false)" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-display font-black text-lg shadow-lg hover:brightness-110 transition active:scale-95">
             Entrar na Festa 🎉
           </button>
           <div id="join-status" class="text-center text-xs text-slate-400"></div>
@@ -1491,6 +2836,13 @@
       }
     },
 
+    selectPresetAvatar(idx) {
+      this.avatarImg = AvatarEngine.generatePresetAvatar(idx);
+      const img = document.getElementById('join-preview-img');
+      if (img) img.src = this.avatarImg;
+      this.updateHeaderAvatar(this.avatarImg);
+    },
+
     setFilter(f) {
       this.currentFilter = f;
       const img = document.getElementById('join-preview-img');
@@ -1502,7 +2854,7 @@
       tmp.onload = () => {
         ctx.drawImage(tmp, 0, 0, c.width, c.height);
         AvatarEngine.applyFilter(c, f);
-        this.avatarImg = c.toDataURL('image/jpeg', 0.55);
+        this.avatarImg = c.toDataURL('image/jpeg', 0.72);
         img.src = this.avatarImg;
         this.updateHeaderAvatar(this.avatarImg);
       };
@@ -1510,12 +2862,7 @@
     },
 
     randomizeAvatar() {
-      const name = document.getElementById('join-name')?.value.trim() || 'Natal';
-      const emojis = ['🎅', '🤶', '😈', '🤡', '🍺', '🦌', '👽', '🦊', '👑', '🔥', '🦄', '🥂'];
-      this.avatarImg = AvatarEngine.generateFunAvatar(name + Math.random(), emojis[Math.floor(Math.random() * emojis.length)]);
-      const img = document.getElementById('join-preview-img');
-      if (img) img.src = this.avatarImg;
-      this.updateHeaderAvatar(this.avatarImg);
+      this.selectPresetAvatar(Math.floor(Math.random() * AvatarEngine.PRESETS.length));
     },
 
     async toggleJoinCamera() {
@@ -1546,9 +2893,15 @@
       const c = document.createElement('canvas');
       c.width = AvatarEngine.SIZE; c.height = AvatarEngine.SIZE;
       const ctx = c.getContext('2d');
-      ctx.drawImage(video, 0, 0, c.width, c.height);
+      // Recorte central quadrado para não esticar o rosto
+      const vw = video.videoWidth || 256;
+      const vh = video.videoHeight || 256;
+      const side = Math.min(vw, vh);
+      const sx = (vw - side) / 2;
+      const sy = (vh - side) / 2;
+      ctx.drawImage(video, sx, sy, side, side, 0, 0, c.width, c.height);
       AvatarEngine.applyFilter(c, this.currentFilter);
-      this.avatarImg = c.toDataURL('image/jpeg', 0.55);
+      this.avatarImg = c.toDataURL('image/jpeg', 0.70);
       AudioEngine.playCamera();
       const img = document.getElementById('join-preview-img');
       if (img) img.src = this.avatarImg;
@@ -1577,12 +2930,10 @@
 
       this.roomCode = code;
       this.playerName = name;
+      this.hasJoined = false;
       this.saveProfile();
       document.getElementById('client-room-badge').textContent = code;
       document.getElementById('client-my-name').textContent = name;
-
-      const statusEl = document.getElementById('join-status');
-      if (statusEl) statusEl.textContent = isReconnect ? 'Reconectando...' : 'Conectando via WSS & Canal Local...';
 
       const joinPayload = {
         type: 'JOIN',
@@ -1591,26 +2942,43 @@
         avatarImg: this.avatarImg
       };
 
+      const sendJoin = () => {
+        NetworkLayer.sendLocal({ to: 'HOST', payload: joinPayload });
+        NetworkLayer.sendMqtt('host', joinPayload);
+      };
+
       // 1. Canal Local (mesmo navegador / abas)
       NetworkLayer.openLocalChannel(code, (msg) => {
         if (msg && msg.to === this.playerId) this.handleHostMessage(msg.payload);
       });
-      this.usingLocal = true;
       NetworkLayer.sendLocal({ to: 'HOST', payload: joinPayload });
 
-      // 2. MQTT WSS (atravessa NAT / TV / redes)
+      // 2. MQTT WSS isolado apenas no canal deste jogador
       NetworkLayer.openMqttChannel(
         code,
+        ['player/' + this.playerId, 'broadcast'],
         (env) => {
           if (env && env.payload) this.handleHostMessage(env.payload);
         },
         () => {
-          NetworkLayer.sendMqtt('host', joinPayload);
+          sendJoin();
         }
       );
 
+      // Reenvia JOIN a cada 2.5s até o Host confirmar (evita perda na primeira conexão)
+      clearInterval(this.joinRetryTimer);
+      let tries = 0;
+      this.joinRetryTimer = setInterval(() => {
+        if (this.hasJoined || tries >= 8) {
+          clearInterval(this.joinRetryTimer);
+          return;
+        }
+        tries += 1;
+        sendJoin();
+      }, 2500);
+
       this.startKeepalive();
-      this.renderWaiting('Conectado! Aguardando o anfitrião na TV...');
+      this.renderWaiting(isReconnect ? 'Reconectando à sala...' : 'Conectando à TV...');
     },
 
     startKeepalive() {
@@ -1633,25 +3001,45 @@
       if (!msg || !msg.type) return;
       if (msg.type === 'KICKED') {
         clearInterval(this.keepaliveTimer);
+        clearInterval(this.joinRetryTimer);
         showToast(msg.reason || 'Você foi removido da sala.', 'error');
         this.showJoinScreen(this.roomCode);
         return;
       }
+      if (msg.type === 'ROSTER' && msg.roster) {
+        this.roster = msg.roster;
+        return;
+      }
       if (msg.type === 'JOINED') {
+        this.hasJoined = true;
+        clearInterval(this.joinRetryTimer);
+        if (msg.player) {
+          document.getElementById('client-my-score').textContent = msg.player.score ?? 0;
+          document.getElementById('client-my-jokers').textContent = msg.player.jokers ?? 2;
+        }
         this.renderWaiting('Você entrou na sala! Olhe para a TV 📺');
         return;
       }
       if (msg.type === 'STATE') {
+        this.hasJoined = true;
+        clearInterval(this.joinRetryTimer);
+        const phaseChanged = !this.lastState || this.lastState.phase !== msg.phase || this.lastState.prompt !== msg.prompt;
         this.lastState = msg;
+        if (phaseChanged) this.useJokerNext = false;
         if (msg.me) {
           document.getElementById('client-my-score').textContent = msg.me.score ?? 0;
           document.getElementById('client-my-jokers').textContent = msg.me.jokers ?? 2;
+        }
+        // Não destrói o canvas ou texto se o jogador ainda estiver interagindo na mesma fase
+        if (!phaseChanged && !msg.hasActed && ['CONFESSION_SUBMIT', 'WORD_SUBMIT', 'DRAW_SUBMIT', 'PHOTO_SUBMIT', 'FINALE_DRAW'].includes(msg.phase)) {
+          return;
         }
         this.renderByState(msg);
       }
     },
 
     renderWaiting(text) {
+      this.stopCamera();
       document.getElementById('client-main').innerHTML = `
         <div class="glass rounded-3xl p-8 text-center space-y-3 animate-pop">
           <div class="text-5xl">🎄</div>
@@ -1661,32 +3049,67 @@
       `;
     },
 
+    toggleJoker() {
+      this.useJokerNext = !this.useJokerNext;
+      if (this.useJokerNext) AudioEngine.playJoker();
+      const btn = document.getElementById('btn-client-joker');
+      if (btn) {
+        btn.className = this.useJokerNext
+          ? 'w-full py-3 rounded-2xl bg-amber-400 text-slate-950 font-black text-sm joker-active transition'
+          : 'w-full py-2.5 rounded-2xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-300 font-bold text-xs transition';
+        btn.textContent = this.useJokerNext
+          ? '🃏 CORINGA 2x ATIVADO! Toque na sua escolha acima'
+          : '🃏 Ativar Carta Coringa (2x Pontos neste voto)';
+      }
+    },
+
     renderByState(st) {
       if (st.phase === 'LOBBY') {
-        this.renderWaiting('Na sala! Aguardando o jogo começar...');
+        this.renderWaiting('Na sala! Aguardando o anfitrião iniciar...');
+        return;
+      }
+      if (st.phase === 'THEME_INTRO') {
+        this.renderWaiting('Olhe para a TV! Nova rodada começando... 📺');
+        return;
+      }
+      if (st.phase === 'RESULT') {
+        this.renderWaiting('Resultado na TV! 👀');
+        return;
+      }
+      if (st.phase === 'SCOREBOARD') {
+        this.renderWaiting('Confira o placar na TV! 🏆');
+        return;
+      }
+      if (st.phase === 'PODIUM') {
+        this.renderWaiting('Pódio final na TV! 🎉🏆');
         return;
       }
       if (st.hasActed) {
-        this.renderWaiting('Resposta enviada! Aguardando os outros...');
+        this.renderWaiting('Enviado! Aguardando os outros jogadores... ⏳');
         return;
       }
 
-      if (st.phase === 'WHO_VOTE' || st.phase === 'POLL_VOTE' || st.phase === 'CONFESSION_VOTE' || st.phase === 'WORD_VOTE' || st.phase === 'DRAW_VOTE' || st.phase === 'PHOTO_VOTE' || st.phase === 'FINALE_VOTE') {
+      if (['WHO_VOTE', 'POLL_VOTE', 'CONFESSION_VOTE', 'WORD_VOTE', 'DRAW_VOTE', 'PHOTO_VOTE', 'FINALE_VOTE'].includes(st.phase)) {
         const opts = st.options || [];
         document.getElementById('client-main').innerHTML = `
-          <div class="glass rounded-3xl p-5 space-y-4 animate-pop">
-            <div class="text-xs uppercase tracking-wider text-amber-300 font-bold text-center">${esc(st.prompt || 'Vote agora!')}</div>
-            ${st.baseImg ? `<img src="${esc(st.baseImg)}" alt="" class="w-full max-h-56 object-contain rounded-2xl bg-slate-950 border border-white/10" />` : ''}
+          <div class="glass rounded-3xl p-4 sm:p-5 space-y-4 animate-pop">
+            <div class="text-sm text-amber-300 font-bold text-center leading-snug">${esc(st.prompt || 'Vote agora!')}</div>
             <div class="grid grid-cols-1 gap-2.5">
-              ${opts.map(o => `
-                <button onclick="ClientUI.sendVote('${esc(o.id)}', false)" class="w-full py-3.5 px-4 rounded-2xl bg-white/10 hover:bg-emerald-500 hover:text-slate-950 border border-white/15 font-bold text-base transition active:scale-95">
-                  ${esc(o.label)}
-                </button>
-              `).join('')}
+              ${opts.map(o => {
+                const av = o.playerId && this.roster[o.playerId] ? this.roster[o.playerId].avatarImg : null;
+                return `
+                  <button onclick="ClientUI.sendVote('${esc(o.id)}')" class="w-full p-3 rounded-2xl bg-white/10 hover:bg-emerald-500 hover:text-slate-950 border border-white/15 font-bold text-base transition active:scale-95 flex items-center gap-3 text-left">
+                    ${av ? `<img src="${esc(av)}" class="w-12 h-12 rounded-xl object-cover border border-amber-400/60 shrink-0" />` : ''}
+                    <span class="flex-1 leading-tight">${esc(o.label)}</span>
+                  </button>
+                `;
+              }).join('')}
             </div>
-            <button onclick="ClientUI.openJokerModal()" class="w-full py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-300 font-bold text-xs">
-              🃏 Usar Carta Coringa (2x Pontos)
-            </button>
+            ${st.canJoker ? `
+              <button id="btn-client-joker" onclick="ClientUI.toggleJoker()" class="w-full py-2.5 rounded-2xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-300 font-bold text-xs transition">
+                🃏 Ativar Carta Coringa (2x Pontos neste voto)
+              </button>
+            ` : ''}
           </div>
         `;
         return;
@@ -1695,10 +3118,12 @@
       if (st.phase === 'CONFESSION_SUBMIT' || st.phase === 'WORD_SUBMIT') {
         document.getElementById('client-main').innerHTML = `
           <div class="glass rounded-3xl p-5 space-y-4 animate-pop">
-            <div class="text-xs uppercase tracking-wider text-amber-300 font-bold text-center">Sua Resposta Secreta</div>
+            <div class="text-xs uppercase tracking-wider text-amber-300 font-bold text-center">
+              ${st.phase === 'CONFESSION_SUBMIT' ? '🤫 Sua Confissão Secreta' : '💬 Complete a Frase'}
+            </div>
             <div class="font-display text-lg font-bold text-white text-center">${esc(st.prompt || '')}</div>
-            <textarea id="client-text-input" rows="3" maxlength="180" placeholder="Escreva aqui..." class="w-full p-3 rounded-2xl bg-slate-900 border border-white/15 text-white text-sm focus:outline-none focus:border-amber-400"></textarea>
-            <button onclick="ClientUI.submitText()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950 font-black text-base">Enviar 🚀</button>
+            <textarea id="client-text-input" rows="3" maxlength="160" placeholder="Capriche na resposta..." class="w-full p-3.5 rounded-2xl bg-slate-900 border border-white/15 text-white text-base focus:outline-none focus:border-amber-400"></textarea>
+            <button onclick="ClientUI.submitText()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950 font-black text-base active:scale-95 transition">Enviar 🚀</button>
           </div>
         `;
         return;
@@ -1706,19 +3131,30 @@
 
       if (st.phase === 'DRAW_SUBMIT' || st.phase === 'FINALE_DRAW') {
         document.getElementById('client-main').innerHTML = `
-          <div class="glass rounded-3xl p-4 space-y-3 animate-pop">
-            <div class="text-xs text-amber-300 font-bold text-center">${esc(st.prompt || 'Rabiske na tela!')}</div>
-            <canvas id="draw-canvas" width="${AvatarEngine.DRAW_W}" height="${AvatarEngine.DRAW_H}" class="w-full rounded-2xl bg-slate-950 border border-white/15"></canvas>
-            <div class="flex items-center justify-between gap-2">
+          <div class="glass rounded-3xl p-3.5 space-y-3 animate-pop">
+            <div class="text-xs sm:text-sm text-amber-300 font-bold text-center">${esc(st.prompt || 'Rabiske na tela!')}</div>
+            <canvas id="draw-canvas" width="${AvatarEngine.DRAW_W}" height="${AvatarEngine.DRAW_H}" class="w-full rounded-2xl bg-slate-950 border-2 border-white/20 shadow-inner"></canvas>
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex gap-1.5">
-                ${['#F43F5E', '#FACC15', '#34D399', '#38BDF8', '#FFFFFF'].map(col => `
-                  <button onclick="ClientUI.drawColor='${col}'" class="w-7 h-7 rounded-full border-2 border-white/40" style="background:${col}"></button>
+                ${['#F43F5E', '#FACC15', '#34D399', '#38BDF8', '#A855F7', '#FFFFFF', '#000000'].map(col => `
+                  <button onclick="ClientUI.drawColor='${col}'" class="w-7 h-7 rounded-full border-2 border-white/60 active:scale-90" style="background:${col}"></button>
                 `).join('')}
               </div>
-              <div class="flex gap-2">
-                <button onclick="ClientUI.clearCanvas()" class="px-3 py-1.5 rounded-xl bg-white/10 text-xs font-bold">Limpar</button>
-                <button onclick="ClientUI.submitDrawing()" class="px-4 py-1.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-black">Enviar 🎨</button>
+              <div class="flex gap-1">
+                ${[4, 9, 16].map(sz => `
+                  <button onclick="ClientUI.drawSize=${sz}" class="px-2 py-1 rounded-lg bg-white/10 text-[11px] font-bold">${sz === 4 ? 'Fino' : sz === 9 ? 'Médio' : 'Grosso'}</button>
+                `).join('')}
               </div>
+            </div>
+            <div class="flex items-center justify-between gap-1 overflow-x-auto py-0.5">
+              ${['🎅', '💩', '🔥', '👑', '🍺', '❤️', '👓', '😈'].map(em => `
+                <button onclick="ClientUI.addDrawSticker('${em}')" class="text-xl px-1.5 py-1 rounded-lg bg-white/5 hover:bg-white/15 active:scale-90">${em}</button>
+              `).join('')}
+            </div>
+            <div class="flex gap-2">
+              <button onclick="ClientUI.undoCanvas()" class="px-3 py-2.5 rounded-xl bg-white/10 text-xs font-bold">↩️ Desfazer</button>
+              <button onclick="ClientUI.clearCanvas()" class="px-3 py-2.5 rounded-xl bg-white/10 text-xs font-bold">🧹 Limpar</button>
+              <button onclick="ClientUI.submitDrawing()" class="flex-1 py-2.5 rounded-xl bg-emerald-500 text-slate-950 text-sm font-black">Enviar Obra 🎨</button>
             </div>
           </div>
         `;
@@ -1729,10 +3165,11 @@
       if (st.phase === 'PHOTO_SUBMIT') {
         document.getElementById('client-main').innerHTML = `
           <div class="glass rounded-3xl p-5 space-y-3 animate-pop text-center">
-            <div class="text-xs text-amber-300 font-bold uppercase">Desafio de Careta</div>
+            <div class="text-xs text-amber-300 font-bold uppercase">📸 Desafio de Careta</div>
             <div class="font-display text-lg font-bold text-white">${esc(st.prompt || '')}</div>
             <video id="photo-video" autoplay playsinline muted class="w-full rounded-2xl bg-black max-h-60 object-cover"></video>
             <button onclick="ClientUI.captureAndSendPhoto()" class="w-full py-3.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-black">📸 Tirar e Enviar Careta</button>
+            <button onclick="ClientUI.sendFallbackCareta()" class="w-full py-2 rounded-xl bg-white/10 text-slate-300 text-xs font-bold">🤪 Sem câmera? Enviar Careta Aleatória</button>
           </div>
         `;
         this.startPhotoCamera();
@@ -1742,17 +3179,12 @@
       this.renderWaiting('Aguardando próxima rodada...');
     },
 
-    sendVote(choice, useJoker) {
+    sendVote(choice) {
+      const useJoker = Boolean(this.useJokerNext);
+      this.useJokerNext = false;
       AudioEngine.playVote();
-      if (useJoker) AudioEngine.playJoker();
-      this.sendToHost({ type: 'VOTE', choice, useJoker: Boolean(useJoker) });
-      this.renderWaiting('Voto enviado!');
-    },
-
-    openJokerModal() {
-      if (!this.lastState || !this.lastState.options || !this.lastState.options.length) return;
-      const choice = this.lastState.options[0].id;
-      this.sendVote(choice, true);
+      this.sendToHost({ type: 'VOTE', choice, useJoker });
+      this.renderWaiting(useJoker ? '🃏 Voto com Coringa 2x enviado!' : 'Voto enviado! ⏳');
     },
 
     submitText() {
@@ -1760,7 +3192,7 @@
       if (!val) { showToast('Escreva algo antes de enviar.', 'warn'); return; }
       AudioEngine.playVote();
       this.sendToHost({ type: 'SUBMIT', data: { text: val } });
-      this.renderWaiting('Resposta enviada!');
+      this.renderWaiting('Resposta enviada! ⏳');
     },
 
     initDrawCanvas(baseImg) {
@@ -1768,17 +3200,25 @@
       if (!c) return;
       const ctx = c.getContext('2d');
       this.drawCtx = ctx;
-      ctx.fillStyle = '#0F172A';
-      ctx.fillRect(0, 0, c.width, c.height);
+      this.drawBaseImg = baseImg || null;
+      this.drawHistory = [];
 
-      if (baseImg) {
-        const img = new Image();
-        img.onload = () => {
-          const x = (c.width - 320) / 2;
-          ctx.drawImage(img, x, 20, 320, 320);
-        };
-        img.src = baseImg;
-      }
+      const drawBg = () => {
+        ctx.fillStyle = '#1E293B';
+        ctx.fillRect(0, 0, c.width, c.height);
+        if (this.drawBaseImg) {
+          const img = new Image();
+          img.onload = () => {
+            const x = (c.width - 320) / 2;
+            ctx.drawImage(img, x, 20, 320, 320);
+            this.pushDrawHistory();
+          };
+          img.src = this.drawBaseImg;
+        } else {
+          this.pushDrawHistory();
+        }
+      };
+      drawBg();
 
       const getPos = (e) => {
         const rect = c.getBoundingClientRect();
@@ -1799,32 +3239,68 @@
         ctx.strokeStyle = this.drawColor;
         ctx.lineWidth = this.drawSize;
         ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
         ctx.beginPath();
         ctx.moveTo(this.lastPt.x, this.lastPt.y);
         ctx.lineTo(pt.x, pt.y);
         ctx.stroke();
         this.lastPt = pt;
       };
-      const end = () => { this.drawing = false; this.lastPt = null; };
+      const end = () => {
+        if (this.drawing) {
+          this.drawing = false;
+          this.lastPt = null;
+          this.pushDrawHistory();
+        }
+      };
 
       c.onmousedown = start; c.onmousemove = move; window.onmouseup = end;
       c.ontouchstart = start; c.ontouchmove = move; window.ontouchend = end;
     },
 
-    clearCanvas() {
+    pushDrawHistory() {
+      const c = document.getElementById('draw-canvas');
+      if (!c) return;
+      this.drawHistory.push(c.toDataURL('image/png'));
+      if (this.drawHistory.length > 12) this.drawHistory.shift();
+    },
+
+    undoCanvas() {
+      const c = document.getElementById('draw-canvas');
+      if (!c || !this.drawCtx || this.drawHistory.length <= 1) return;
+      this.drawHistory.pop();
+      const prev = this.drawHistory[this.drawHistory.length - 1];
+      const img = new Image();
+      img.onload = () => {
+        this.drawCtx.clearRect(0, 0, c.width, c.height);
+        this.drawCtx.drawImage(img, 0, 0);
+      };
+      img.src = prev;
+    },
+
+    addDrawSticker(em) {
       const c = document.getElementById('draw-canvas');
       if (!c || !this.drawCtx) return;
-      this.drawCtx.fillStyle = '#0F172A';
-      this.drawCtx.fillRect(0, 0, c.width, c.height);
+      this.drawCtx.font = '56px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+      this.drawCtx.textAlign = 'center';
+      this.drawCtx.textBaseline = 'middle';
+      const x = 110 + Math.random() * (c.width - 220);
+      const y = 70 + Math.random() * (c.height - 140);
+      this.drawCtx.fillText(em, x, y);
+      this.pushDrawHistory();
+    },
+
+    clearCanvas() {
+      this.initDrawCanvas(this.drawBaseImg);
     },
 
     submitDrawing() {
       const c = document.getElementById('draw-canvas');
       if (!c) return;
-      const dataUrl = c.toDataURL('image/jpeg', 0.55);
+      const dataUrl = c.toDataURL('image/jpeg', 0.62);
       AudioEngine.playVote();
       this.sendToHost({ type: 'SUBMIT', data: { image: dataUrl } });
-      this.renderWaiting('Desenho enviado!');
+      this.renderWaiting('Desenho enviado! 🎨⏳');
     },
 
     async startPhotoCamera() {
@@ -1838,21 +3314,29 @@
 
     captureAndSendPhoto() {
       const video = document.getElementById('photo-video');
+      if (!video || video.readyState < 2) {
+        this.sendFallbackCareta();
+        return;
+      }
       const c = document.createElement('canvas');
       c.width = AvatarEngine.SIZE; c.height = AvatarEngine.SIZE;
       const ctx = c.getContext('2d');
-      if (video && video.readyState >= 2) {
-        ctx.drawImage(video, 0, 0, c.width, c.height);
-      } else {
-        const fallback = AvatarEngine.generateBotCareta(this.playerName);
-        const img = new Image();
-        img.src = fallback;
-        ctx.drawImage(img, 0, 0, c.width, c.height);
-      }
+      const vw = video.videoWidth || 256;
+      const vh = video.videoHeight || 256;
+      const side = Math.min(vw, vh);
+      ctx.drawImage(video, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, c.width, c.height);
       AudioEngine.playCamera();
       this.stopCamera();
-      this.sendToHost({ type: 'SUBMIT', data: { image: c.toDataURL('image/jpeg', 0.55) } });
-      this.renderWaiting('Careta enviada!');
+      this.sendToHost({ type: 'SUBMIT', data: { image: c.toDataURL('image/jpeg', 0.65) } });
+      this.renderWaiting('Careta enviada! 📸⏳');
+    },
+
+    sendFallbackCareta() {
+      AudioEngine.playCamera();
+      this.stopCamera();
+      const img = AvatarEngine.generateBotCareta(this.playerName || 'Natal');
+      this.sendToHost({ type: 'SUBMIT', data: { image: img } });
+      this.renderWaiting('Careta enviada! 📸⏳');
     }
   };
 
@@ -1873,7 +3357,7 @@
 
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && typeof ClientUI !== 'undefined' && ClientUI.roomCode && ClientUI.playerName) {
-        if (!ClientUI.usingLocal && (!ClientUI.conn || !ClientUI.conn.open)) {
+        if (!NetworkLayer.mqttReady) {
           ClientUI.connect(true);
         }
       }
