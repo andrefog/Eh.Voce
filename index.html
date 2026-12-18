@@ -1369,13 +1369,496 @@
           saveDB(DB);
           this.renderList();
           showToast('Perguntas padrão restauradas!', 'success');
-        });
-      }
-    };
+      });
+    }
+  };
 
-    /* =========================================================================
-       9. INICIALIZAÇÃO GLOBAL (URL ?room= OU #room=, VISIBILITY RECONNECT)
-       ========================================================================= */
+  /* =========================================================================
+     8. CLIENT UI (CONTROLE NO CELULAR)
+     ========================================================================= */
+  const ClientUI = {
+    roomCode: '',
+    playerId: '',
+    playerName: '',
+    avatarImg: '',
+    usingLocal: false,
+    conn: null,
+    keepaliveTimer: null,
+    cameraStream: null,
+    currentFilter: 'natal',
+    drawCtx: null,
+    drawing: false,
+    lastPt: null,
+    drawColor: '#FACC15',
+    drawSize: 7,
+    drawHistory: [],
+    lastState: null,
+
+    loadProfile() {
+      try {
+        const raw = localStorage.getItem(PROFILE_KEY);
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (p && p.playerId) return p;
+        }
+      } catch (e) {}
+      const fresh = {
+        playerId: 'p-' + Math.random().toString(36).slice(2, 10),
+        name: '',
+        avatarImg: ''
+      };
+      try { localStorage.setItem(PROFILE_KEY, JSON.stringify(fresh)); } catch (e) {}
+      return fresh;
+    },
+
+    saveProfile() {
+      try {
+        localStorage.setItem(PROFILE_KEY, JSON.stringify({
+          playerId: this.playerId,
+          name: this.playerName,
+          avatarImg: this.avatarImg
+        }));
+      } catch (e) {}
+    },
+
+    showJoinScreen(prefillRoom = '') {
+      AudioEngine.ensure();
+      this.stopCamera();
+      switchView('view-client');
+      const profile = this.loadProfile();
+      this.playerId = profile.playerId;
+      const defaultAvatar = profile.avatarImg || AvatarEngine.generateFunAvatar(profile.name || 'Natal');
+      this.avatarImg = defaultAvatar;
+
+      document.getElementById('client-my-name').textContent = profile.name || 'Convidado';
+      document.getElementById('client-room-badge').textContent = (prefillRoom || this.roomCode || '----').toUpperCase();
+      this.updateHeaderAvatar(defaultAvatar);
+
+      document.getElementById('client-main').innerHTML = `
+        <div class="glass rounded-3xl p-5 space-y-4 animate-pop">
+          <div class="text-center">
+            <h2 class="font-display text-2xl font-black text-white">📱 Entrar na Sala</h2>
+            <p class="text-xs text-slate-400">Digite o código da TV, seu nome e tire uma selfie com filtro.</p>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <label class="text-xs text-slate-300 font-semibold">
+              Código da Sala
+              <input id="join-room" type="text" maxlength="6" value="${esc((prefillRoom || this.roomCode || '').toUpperCase())}" placeholder="ABCD" class="mt-1 w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-white/15 text-white font-mono font-black text-center text-lg uppercase tracking-widest focus:outline-none focus:border-amber-400" />
+            </label>
+            <label class="text-xs text-slate-300 font-semibold">
+              Seu Nome
+              <input id="join-name" type="text" maxlength="16" value="${esc(profile.name || '')}" placeholder="Ex: João" class="mt-1 w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-white/15 text-white font-bold focus:outline-none focus:border-amber-400" />
+            </label>
+          </div>
+
+          <div class="p-3 rounded-2xl bg-slate-900/80 border border-white/10 space-y-3">
+            <div class="flex items-center gap-3">
+              <img id="join-preview-img" src="${esc(defaultAvatar)}" alt="Preview" class="w-20 h-20 rounded-2xl object-cover border-2 border-amber-400 shrink-0" />
+              <div class="flex-1 space-y-2">
+                <div class="flex gap-2">
+                  <button type="button" onclick="ClientUI.toggleJoinCamera()" class="flex-1 py-2 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">📷 Câmera</button>
+                  <button type="button" onclick="ClientUI.randomizeAvatar()" class="flex-1 py-2 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">🎲 Avatar</button>
+                </div>
+                <div class="flex flex-wrap gap-1">
+                  ${['natal', 'olhao', 'pixel', 'procurado', 'thug'].map(f => `
+                    <button type="button" onclick="ClientUI.setFilter('${f}')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-amber-500/30 text-[11px] font-bold capitalize">${f}</button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+            <div id="join-camera-wrap" class="hidden space-y-2">
+              <video id="join-video" autoplay playsinline muted class="w-full rounded-xl bg-black max-h-48 object-cover"></video>
+              <button type="button" onclick="ClientUI.captureJoinSelfie()" class="w-full py-2 rounded-xl bg-amber-400 text-slate-950 font-black text-xs">📸 Capturar Selfie</button>
+            </div>
+          </div>
+
+          <button onclick="ClientUI.connect(false)" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-display font-black text-lg shadow-lg hover:brightness-110 transition">
+            Entrar na Festa 🎉
+          </button>
+          <div id="join-status" class="text-center text-xs text-slate-400"></div>
+        </div>
+      `;
+    },
+
+    updateHeaderAvatar(dataUrl) {
+      const img = document.getElementById('client-my-avatar-img');
+      const fb = document.getElementById('client-my-avatar-fallback');
+      if (img && dataUrl) {
+        img.src = dataUrl;
+        img.classList.remove('hidden');
+        if (fb) fb.classList.add('hidden');
+      }
+    },
+
+    setFilter(f) {
+      this.currentFilter = f;
+      const img = document.getElementById('join-preview-img');
+      if (!img) return;
+      const c = document.createElement('canvas');
+      c.width = AvatarEngine.SIZE; c.height = AvatarEngine.SIZE;
+      const ctx = c.getContext('2d');
+      const tmp = new Image();
+      tmp.onload = () => {
+        ctx.drawImage(tmp, 0, 0, c.width, c.height);
+        AvatarEngine.applyFilter(c, f);
+        this.avatarImg = c.toDataURL('image/jpeg', 0.55);
+        img.src = this.avatarImg;
+        this.updateHeaderAvatar(this.avatarImg);
+      };
+      tmp.src = this.avatarImg;
+    },
+
+    randomizeAvatar() {
+      const name = document.getElementById('join-name')?.value.trim() || 'Natal';
+      const emojis = ['🎅', '🤶', '😈', '🤡', '🍺', '🦌', '👽', '🦊', '👑', '🔥', '🦄', '🥂'];
+      this.avatarImg = AvatarEngine.generateFunAvatar(name + Math.random(), emojis[Math.floor(Math.random() * emojis.length)]);
+      const img = document.getElementById('join-preview-img');
+      if (img) img.src = this.avatarImg;
+      this.updateHeaderAvatar(this.avatarImg);
+    },
+
+    async toggleJoinCamera() {
+      const wrap = document.getElementById('join-camera-wrap');
+      const video = document.getElementById('join-video');
+      if (!wrap || !video) return;
+      if (this.cameraStream) {
+        this.stopCamera();
+        wrap.classList.add('hidden');
+        return;
+      }
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast('Câmera indisponível neste navegador.', 'warn');
+          return;
+        }
+        this.cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+        video.srcObject = this.cameraStream;
+        wrap.classList.remove('hidden');
+      } catch (e) {
+        showToast('Permissão de câmera negada ou indisponível.', 'warn');
+      }
+    },
+
+    captureJoinSelfie() {
+      const video = document.getElementById('join-video');
+      if (!video) return;
+      const c = document.createElement('canvas');
+      c.width = AvatarEngine.SIZE; c.height = AvatarEngine.SIZE;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(video, 0, 0, c.width, c.height);
+      AvatarEngine.applyFilter(c, this.currentFilter);
+      this.avatarImg = c.toDataURL('image/jpeg', 0.55);
+      AudioEngine.playCamera();
+      const img = document.getElementById('join-preview-img');
+      if (img) img.src = this.avatarImg;
+      this.updateHeaderAvatar(this.avatarImg);
+      this.stopCamera();
+      document.getElementById('join-camera-wrap')?.classList.add('hidden');
+      showToast('Selfie capturada!', 'success');
+    },
+
+    stopCamera() {
+      if (this.cameraStream) {
+        this.cameraStream.getTracks().forEach(t => t.stop());
+        this.cameraStream = null;
+      }
+    },
+
+    connect(isReconnect = false) {
+      AudioEngine.ensure();
+      const codeInput = document.getElementById('join-room');
+      const nameInput = document.getElementById('join-name');
+      const code = (codeInput ? codeInput.value : this.roomCode || '').trim().toUpperCase();
+      const name = (nameInput ? nameInput.value : this.playerName || '').trim();
+
+      if (code.length < 3) { showToast('Digite o código da sala.', 'warn'); return; }
+      if (!name) { showToast('Digite seu nome.', 'warn'); return; }
+
+      this.roomCode = code;
+      this.playerName = name;
+      this.saveProfile();
+      document.getElementById('client-room-badge').textContent = code;
+      document.getElementById('client-my-name').textContent = name;
+
+      const statusEl = document.getElementById('join-status');
+      if (statusEl) statusEl.textContent = isReconnect ? 'Reconectando...' : 'Conectando via WSS & Canal Local...';
+
+      const joinPayload = {
+        type: 'JOIN',
+        playerId: this.playerId,
+        name: this.playerName,
+        avatarImg: this.avatarImg
+      };
+
+      // 1. Canal Local (mesmo navegador / abas)
+      NetworkLayer.openLocalChannel(code, (msg) => {
+        if (msg && msg.to === this.playerId) this.handleHostMessage(msg.payload);
+      });
+      this.usingLocal = true;
+      NetworkLayer.sendLocal({ to: 'HOST', payload: joinPayload });
+
+      // 2. MQTT WSS (atravessa NAT / TV / redes)
+      NetworkLayer.openMqttChannel(
+        code,
+        (env) => {
+          if (env && env.payload) this.handleHostMessage(env.payload);
+        },
+        () => {
+          NetworkLayer.sendMqtt('host', joinPayload);
+        }
+      );
+
+      this.startKeepalive();
+      this.renderWaiting('Conectado! Aguardando o anfitrião na TV...');
+    },
+
+    startKeepalive() {
+      clearInterval(this.keepaliveTimer);
+      this.keepaliveTimer = setInterval(() => {
+        if (!this.roomCode || !this.playerId) return;
+        const ping = { type: 'PING', playerId: this.playerId };
+        NetworkLayer.sendLocal({ to: 'HOST', payload: ping });
+        NetworkLayer.sendMqtt('host', ping);
+      }, 5000);
+    },
+
+    sendToHost(payload) {
+      const msg = { ...payload, playerId: this.playerId };
+      NetworkLayer.sendLocal({ to: 'HOST', payload: msg });
+      NetworkLayer.sendMqtt('host', msg);
+    },
+
+    handleHostMessage(msg) {
+      if (!msg || !msg.type) return;
+      if (msg.type === 'KICKED') {
+        clearInterval(this.keepaliveTimer);
+        showToast(msg.reason || 'Você foi removido da sala.', 'error');
+        this.showJoinScreen(this.roomCode);
+        return;
+      }
+      if (msg.type === 'JOINED') {
+        this.renderWaiting('Você entrou na sala! Olhe para a TV 📺');
+        return;
+      }
+      if (msg.type === 'STATE') {
+        this.lastState = msg;
+        if (msg.me) {
+          document.getElementById('client-my-score').textContent = msg.me.score ?? 0;
+          document.getElementById('client-my-jokers').textContent = msg.me.jokers ?? 2;
+        }
+        this.renderByState(msg);
+      }
+    },
+
+    renderWaiting(text) {
+      document.getElementById('client-main').innerHTML = `
+        <div class="glass rounded-3xl p-8 text-center space-y-3 animate-pop">
+          <div class="text-5xl">🎄</div>
+          <div class="font-display text-xl font-black text-white">${esc(text)}</div>
+          <div class="text-xs text-slate-400">Sala ${esc(this.roomCode)} • ${esc(this.playerName)}</div>
+        </div>
+      `;
+    },
+
+    renderByState(st) {
+      if (st.phase === 'LOBBY') {
+        this.renderWaiting('Na sala! Aguardando o jogo começar...');
+        return;
+      }
+      if (st.hasActed) {
+        this.renderWaiting('Resposta enviada! Aguardando os outros...');
+        return;
+      }
+
+      if (st.phase === 'WHO_VOTE' || st.phase === 'POLL_VOTE' || st.phase === 'CONFESSION_VOTE' || st.phase === 'WORD_VOTE' || st.phase === 'DRAW_VOTE' || st.phase === 'PHOTO_VOTE' || st.phase === 'FINALE_VOTE') {
+        const opts = st.options || [];
+        document.getElementById('client-main').innerHTML = `
+          <div class="glass rounded-3xl p-5 space-y-4 animate-pop">
+            <div class="text-xs uppercase tracking-wider text-amber-300 font-bold text-center">${esc(st.prompt || 'Vote agora!')}</div>
+            ${st.baseImg ? `<img src="${esc(st.baseImg)}" alt="" class="w-full max-h-56 object-contain rounded-2xl bg-slate-950 border border-white/10" />` : ''}
+            <div class="grid grid-cols-1 gap-2.5">
+              ${opts.map(o => `
+                <button onclick="ClientUI.sendVote('${esc(o.id)}', false)" class="w-full py-3.5 px-4 rounded-2xl bg-white/10 hover:bg-emerald-500 hover:text-slate-950 border border-white/15 font-bold text-base transition active:scale-95">
+                  ${esc(o.label)}
+                </button>
+              `).join('')}
+            </div>
+            <button onclick="ClientUI.openJokerModal()" class="w-full py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-300 font-bold text-xs">
+              🃏 Usar Carta Coringa (2x Pontos)
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      if (st.phase === 'CONFESSION_SUBMIT' || st.phase === 'WORD_SUBMIT') {
+        document.getElementById('client-main').innerHTML = `
+          <div class="glass rounded-3xl p-5 space-y-4 animate-pop">
+            <div class="text-xs uppercase tracking-wider text-amber-300 font-bold text-center">Sua Resposta Secreta</div>
+            <div class="font-display text-lg font-bold text-white text-center">${esc(st.prompt || '')}</div>
+            <textarea id="client-text-input" rows="3" maxlength="180" placeholder="Escreva aqui..." class="w-full p-3 rounded-2xl bg-slate-900 border border-white/15 text-white text-sm focus:outline-none focus:border-amber-400"></textarea>
+            <button onclick="ClientUI.submitText()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950 font-black text-base">Enviar 🚀</button>
+          </div>
+        `;
+        return;
+      }
+
+      if (st.phase === 'DRAW_SUBMIT' || st.phase === 'FINALE_DRAW') {
+        document.getElementById('client-main').innerHTML = `
+          <div class="glass rounded-3xl p-4 space-y-3 animate-pop">
+            <div class="text-xs text-amber-300 font-bold text-center">${esc(st.prompt || 'Rabiske na tela!')}</div>
+            <canvas id="draw-canvas" width="${AvatarEngine.DRAW_W}" height="${AvatarEngine.DRAW_H}" class="w-full rounded-2xl bg-slate-950 border border-white/15"></canvas>
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex gap-1.5">
+                ${['#F43F5E', '#FACC15', '#34D399', '#38BDF8', '#FFFFFF'].map(col => `
+                  <button onclick="ClientUI.drawColor='${col}'" class="w-7 h-7 rounded-full border-2 border-white/40" style="background:${col}"></button>
+                `).join('')}
+              </div>
+              <div class="flex gap-2">
+                <button onclick="ClientUI.clearCanvas()" class="px-3 py-1.5 rounded-xl bg-white/10 text-xs font-bold">Limpar</button>
+                <button onclick="ClientUI.submitDrawing()" class="px-4 py-1.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-black">Enviar 🎨</button>
+              </div>
+            </div>
+          </div>
+        `;
+        this.initDrawCanvas(st.baseImg);
+        return;
+      }
+
+      if (st.phase === 'PHOTO_SUBMIT') {
+        document.getElementById('client-main').innerHTML = `
+          <div class="glass rounded-3xl p-5 space-y-3 animate-pop text-center">
+            <div class="text-xs text-amber-300 font-bold uppercase">Desafio de Careta</div>
+            <div class="font-display text-lg font-bold text-white">${esc(st.prompt || '')}</div>
+            <video id="photo-video" autoplay playsinline muted class="w-full rounded-2xl bg-black max-h-60 object-cover"></video>
+            <button onclick="ClientUI.captureAndSendPhoto()" class="w-full py-3.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-black">📸 Tirar e Enviar Careta</button>
+          </div>
+        `;
+        this.startPhotoCamera();
+        return;
+      }
+
+      this.renderWaiting('Aguardando próxima rodada...');
+    },
+
+    sendVote(choice, useJoker) {
+      AudioEngine.playVote();
+      if (useJoker) AudioEngine.playJoker();
+      this.sendToHost({ type: 'VOTE', choice, useJoker: Boolean(useJoker) });
+      this.renderWaiting('Voto enviado!');
+    },
+
+    openJokerModal() {
+      if (!this.lastState || !this.lastState.options || !this.lastState.options.length) return;
+      const choice = this.lastState.options[0].id;
+      this.sendVote(choice, true);
+    },
+
+    submitText() {
+      const val = document.getElementById('client-text-input')?.value.trim();
+      if (!val) { showToast('Escreva algo antes de enviar.', 'warn'); return; }
+      AudioEngine.playVote();
+      this.sendToHost({ type: 'SUBMIT', data: { text: val } });
+      this.renderWaiting('Resposta enviada!');
+    },
+
+    initDrawCanvas(baseImg) {
+      const c = document.getElementById('draw-canvas');
+      if (!c) return;
+      const ctx = c.getContext('2d');
+      this.drawCtx = ctx;
+      ctx.fillStyle = '#0F172A';
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      if (baseImg) {
+        const img = new Image();
+        img.onload = () => {
+          const x = (c.width - 320) / 2;
+          ctx.drawImage(img, x, 20, 320, 320);
+        };
+        img.src = baseImg;
+      }
+
+      const getPos = (e) => {
+        const rect = c.getBoundingClientRect();
+        const touch = e.touches && e.touches[0];
+        const clientX = touch ? touch.clientX : e.clientX;
+        const clientY = touch ? touch.clientY : e.clientY;
+        return {
+          x: ((clientX - rect.left) / rect.width) * c.width,
+          y: ((clientY - rect.top) / rect.height) * c.height
+        };
+      };
+
+      const start = (e) => { e.preventDefault(); this.drawing = true; this.lastPt = getPos(e); };
+      const move = (e) => {
+        if (!this.drawing) return;
+        e.preventDefault();
+        const pt = getPos(e);
+        ctx.strokeStyle = this.drawColor;
+        ctx.lineWidth = this.drawSize;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(this.lastPt.x, this.lastPt.y);
+        ctx.lineTo(pt.x, pt.y);
+        ctx.stroke();
+        this.lastPt = pt;
+      };
+      const end = () => { this.drawing = false; this.lastPt = null; };
+
+      c.onmousedown = start; c.onmousemove = move; window.onmouseup = end;
+      c.ontouchstart = start; c.ontouchmove = move; window.ontouchend = end;
+    },
+
+    clearCanvas() {
+      const c = document.getElementById('draw-canvas');
+      if (!c || !this.drawCtx) return;
+      this.drawCtx.fillStyle = '#0F172A';
+      this.drawCtx.fillRect(0, 0, c.width, c.height);
+    },
+
+    submitDrawing() {
+      const c = document.getElementById('draw-canvas');
+      if (!c) return;
+      const dataUrl = c.toDataURL('image/jpeg', 0.55);
+      AudioEngine.playVote();
+      this.sendToHost({ type: 'SUBMIT', data: { image: dataUrl } });
+      this.renderWaiting('Desenho enviado!');
+    },
+
+    async startPhotoCamera() {
+      const video = document.getElementById('photo-video');
+      if (!video || !navigator.mediaDevices?.getUserMedia) return;
+      try {
+        this.cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+        video.srcObject = this.cameraStream;
+      } catch (e) {}
+    },
+
+    captureAndSendPhoto() {
+      const video = document.getElementById('photo-video');
+      const c = document.createElement('canvas');
+      c.width = AvatarEngine.SIZE; c.height = AvatarEngine.SIZE;
+      const ctx = c.getContext('2d');
+      if (video && video.readyState >= 2) {
+        ctx.drawImage(video, 0, 0, c.width, c.height);
+      } else {
+        const fallback = AvatarEngine.generateBotCareta(this.playerName);
+        const img = new Image();
+        img.src = fallback;
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+      }
+      AudioEngine.playCamera();
+      this.stopCamera();
+      this.sendToHost({ type: 'SUBMIT', data: { image: c.toDataURL('image/jpeg', 0.55) } });
+      this.renderWaiting('Careta enviada!');
+    }
+  };
+
+  /* =========================================================================
+     9. INICIALIZAÇÃO GLOBAL (URL ?room= OU #room=, VISIBILITY RECONNECT)
+     ========================================================================= */
     window.onload = function () {
       initSnow();
       const params = new URLSearchParams(window.location.search);
