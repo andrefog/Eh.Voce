@@ -862,1268 +862,295 @@
         return { playerId: 'p-' + Math.random().toString(36).slice(2, 10), name: '' };
       },
 
-      saveProfile() {
-        try {
-          localStorage.setItem(PROFILE_KEY, JSON.stringify({ playerId: this.playerId, name: this.playerName }));
-        } catch (e) {}
-      },
+      renderLobby(isReady = false) {
+        const playerList = Object.values(this.players || {});
+        const joinUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(this.roomCode)}`;
+        const main = document.getElementById('host-main');
+        if (!main) return;
 
-      stopCamera() {
-        if (this.camStream) {
-          this.camStream.getTracks().forEach(t => t.stop());
-          this.camStream = null;
-        }
-      },
-
-      showJoinScreen(prefillRoom = '') {
-        AudioEngine.ensure();
-        this.stopCamera();
-        const prof = this.loadProfile();
-        this.playerId = prof.playerId;
-        this.playerName = prof.name || '';
-        this.avatarImg = AvatarEngine.generateFunAvatar(this.playerName || 'Natal');
-        if (prefillRoom) this.roomCode = prefillRoom.toUpperCase();
-
-        switchView('view-client');
-        document.getElementById('client-my-name').textContent = 'Entrar na Sala';
-        document.getElementById('client-room-badge').textContent = this.roomCode || '----';
-        document.getElementById('client-my-score').textContent = '0';
-        document.getElementById('client-my-jokers').textContent = '2';
-
-        document.getElementById('client-main').innerHTML = `
-          <div class="glass rounded-3xl p-5 space-y-4 animate-pop">
-            <div class="text-center">
-              <h2 class="font-display text-2xl font-black text-white">📱 Entrar na Festa</h2>
-              <p class="text-xs text-slate-400">Digite o código da TV e personalize sua foto!</p>
+        main.innerHTML = `
+          <div class="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 animate-pop">
+            <div class="lg:col-span-5 glass rounded-3xl p-6 flex flex-col items-center text-center space-y-4">
+              <div class="text-xs uppercase tracking-widest text-slate-400 font-bold">Código da Sala</div>
+              <div class="font-mono text-5xl font-black tracking-[0.25em] text-amber-300 bg-slate-950/80 px-6 py-3 rounded-2xl border border-amber-400/30">
+                ${esc(this.roomCode)}
+              </div>
+              <div id="qrcode" class="p-3 bg-white rounded-2xl"></div>
+              <div class="text-xs text-slate-300 break-all select-all bg-slate-900/80 px-3 py-2 rounded-xl border border-white/10 w-full">
+                ${esc(joinUrl)}
+              </div>
+              <div class="text-xs font-bold ${isReady ? 'text-emerald-300' : 'text-amber-300'}">
+                ${isReady ? '🟢 Conectado ao canal WSS' : '🟡 Aguardando canal de rede...'}
+              </div>
             </div>
 
-            <div class="grid grid-cols-2 gap-3">
+            <div class="lg:col-span-7 glass rounded-3xl p-6 flex flex-col justify-between space-y-5">
               <div>
-                <label class="block text-xs font-bold text-slate-300 mb-1">Código da Sala</label>
-                <input id="inp-room" type="text" maxlength="4" value="${esc(this.roomCode)}" placeholder="EX: AB12" class="w-full px-3.5 py-3 rounded-xl bg-slate-900 border border-white/15 text-amber-300 font-mono text-xl font-black uppercase text-center tracking-widest focus:outline-none focus:border-amber-400" />
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-300 mb-1">Seu Apelido</label>
-                <input id="inp-name" type="text" maxlength="16" value="${esc(this.playerName)}" placeholder="Seu nome" class="w-full px-3.5 py-3 rounded-xl bg-slate-900 border border-white/15 text-white font-bold text-base focus:outline-none focus:border-emerald-400" />
-              </div>
-            </div>
-
-            <!-- Selfie / Avatar com Filtros -->
-            <div class="bg-slate-900/70 rounded-2xl p-3.5 border border-white/10 text-center space-y-3">
-              <div class="flex items-center justify-center gap-4">
-                <div class="relative w-24 h-24 rounded-2xl overflow-hidden border-2 border-amber-400 bg-slate-800 shrink-0">
-                  <img id="join-avatar-preview" src="${this.avatarImg}" class="w-full h-full object-cover" />
-                  <video id="join-cam-video" autoplay playsinline muted class="hidden w-full h-full object-cover"></video>
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                  <h2 class="font-display text-2xl font-black text-white">
+                    👥 Jogadores (${playerList.length})
+                  </h2>
+                  <div class="flex gap-2">
+                    <button onclick="HostEngine.addBot()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold transition">
+                      🤖 Add Bot
+                    </button>
+                    <button onclick="HostEngine.openTestTab()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold transition">
+                      🪟 Aba Teste
+                    </button>
+                  </div>
                 </div>
-                <div class="flex flex-col gap-2 text-left">
-                  <button onclick="ClientUI.toggleJoinCamera()" id="btn-join-cam" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition">📸 Abrir Câmera</button>
-                  <button onclick="ClientUI.captureJoinSelfie()" id="btn-join-snap" class="hidden px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black transition">✨ Tirar Selfie!</button>
-                  <button onclick="ClientUI.generateRandomAvatar()" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition">🎲 Avatar Aleatório</button>
+
+                ${playerList.length ? `
+                  <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    ${playerList.map(p => `
+                      <div class="p-3 rounded-2xl bg-slate-900/80 border border-white/10 flex items-center gap-2.5 justify-between">
+                        <div class="flex items-center gap-2 min-w-0">
+                          <img src="${esc(p.avatarImg || '')}" alt="" class="w-10 h-10 rounded-xl object-cover border border-amber-400/50 shrink-0" />
+                          <span class="font-bold text-sm text-white truncate">${esc(p.name)}</span>
+                        </div>
+                        <button onclick="HostEngine.kickPlayer('${esc(p.id)}')" title="Remover" class="text-rose-400 hover:text-rose-200 font-black px-1.5">✕</button>
+                      </div>
+                    `).join('')}
+                  </div>
+                ` : `
+                  <div class="p-8 rounded-2xl bg-slate-900/50 border border-dashed border-white/15 text-center text-slate-400 text-sm">
+                    Ninguém entrou ainda. Escaneie o QR Code ou adicione um Bot para testar.
+                  </div>
+                `}
+              </div>
+
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2 border-t border-white/10">
+                <label class="text-xs text-slate-300 font-semibold">
+                  Rodadas
+                  <select onchange="HostEngine.config.totalRounds = Number(this.value)" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white font-bold">
+                    <option value="5" ${this.config.totalRounds===5?'selected':''}>5</option>
+                    <option value="8" ${this.config.totalRounds===8?'selected':''}>8</option>
+                    <option value="12" ${this.config.totalRounds===12?'selected':''}>12</option>
+                  </select>
+                </label>
+                <label class="text-xs text-slate-300 font-semibold">
+                  Auto-avanço
+                  <select onchange="HostEngine.config.autoAdvanceSec = Number(this.value)" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white font-bold">
+                    <option value="5" ${this.config.autoAdvanceSec===5?'selected':''}>5s</option>
+                    <option value="8" ${this.config.autoAdvanceSec===8?'selected':''}>8s</option>
+                    <option value="12" ${this.config.autoAdvanceSec===12?'selected':''}>12s</option>
+                    <option value="0" ${this.config.autoAdvanceSec===0?'selected':''}>Manual</option>
+                  </select>
+                </label>
+                <div class="flex items-end">
+                  <button onclick="HostEngine.startGame()" class="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-display font-black text-base shadow-lg hover:brightness-110 transition">
+                    🚀 Iniciar Jogo
+                  </button>
                 </div>
               </div>
-
-              <div class="flex flex-wrap justify-center gap-1.5">
-                <button onclick="ClientUI.applyJoinFilter('natal')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold">🎅 Noel</button>
-                <button onclick="ClientUI.applyJoinFilter('olhao')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold">👀 Olhão</button>
-                <button onclick="ClientUI.applyJoinFilter('thug')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold">🕶️ Thug</button>
-                <button onclick="ClientUI.applyJoinFilter('procurado')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold">🤠 Procurado</button>
-                <button onclick="ClientUI.applyJoinFilter('pixel')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold">👾 Pixel</button>
-              </div>
-            </div>
-
-            <div id="join-status" class="hidden text-center text-xs font-bold text-amber-300"></div>
-
-            <button onclick="ClientUI.connect()" id="btn-join-go" class="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:brightness-110 text-slate-950 font-display text-xl font-black shadow-xl active:scale-95 transition">
-              🚀 ENTRAR NA SALA
-            </button>
-          </div>
-        `;
-      },
-
-      toggleJoinCamera() {
-        const vid = document.getElementById('join-cam-video');
-        const img = document.getElementById('join-avatar-preview');
-        const snap = document.getElementById('btn-join-snap');
-        if (!vid || !img || !snap) return;
-
-        if (this.camStream) {
-          this.stopCamera();
-          vid.classList.add('hidden');
-          img.classList.remove('hidden');
-          snap.classList.add('hidden');
-          return;
-        }
-
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          showToast('Câmera indisponível neste navegador. Use o Avatar Aleatório!', 'warn');
-          return;
-        }
-
-        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 320, height: 320 }, audio: false })
-          .then((stream) => {
-            this.camStream = stream;
-            vid.srcObject = stream;
-            vid.classList.remove('hidden');
-            img.classList.add('hidden');
-            snap.classList.remove('hidden');
-          })
-          .catch(() => {
-            showToast('Permissão de câmera negada. Use o Avatar Aleatório!', 'warn');
-          });
-      },
-
-      generateRandomAvatar() {
-        this.stopCamera();
-        const name = document.getElementById('inp-name')?.value.trim() || this.playerName || 'Natal';
-        const faces = ['🎅', '🤶', '😈', '🤡', '🍺', '🦌', '👽', '🦊', '👑', '🔥', '🦄', '🥂'];
-        const em = faces[Math.floor(Math.random() * faces.length)];
-        this.avatarImg = AvatarEngine.generateFunAvatar(name + Math.random(), em);
-        const prev = document.getElementById('join-avatar-preview');
-        const vid = document.getElementById('join-cam-video');
-        if (prev) { prev.src = this.avatarImg; prev.classList.remove('hidden'); }
-        if (vid) vid.classList.add('hidden');
-        document.getElementById('btn-join-snap')?.classList.add('hidden');
-        AudioEngine.playVote();
-      },
-
-      captureJoinSelfie() {
-        const vid = document.getElementById('join-cam-video');
-        const img = document.getElementById('join-avatar-preview');
-        if (!vid || !this.camStream) return;
-        const c = document.createElement('canvas');
-        c.width = AvatarEngine.SIZE; c.height = AvatarEngine.SIZE;
-        const ctx = c.getContext('2d');
-        const vw = vid.videoWidth || 240, vh = vid.videoHeight || 240;
-        const side = Math.min(vw, vh);
-        ctx.drawImage(vid, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, c.width, c.height);
-        this.avatarImg = c.toDataURL('image/jpeg', 0.58);
-        AudioEngine.playCamera();
-        this.stopCamera();
-        vid.classList.add('hidden');
-        img.src = this.avatarImg;
-        img.classList.remove('hidden');
-        document.getElementById('btn-join-snap')?.classList.add('hidden');
-      },
-
-      applyJoinFilter(filterName) {
-        const img = new Image();
-        img.onload = () => {
-          const c = document.createElement('canvas');
-          c.width = AvatarEngine.SIZE; c.height = AvatarEngine.SIZE;
-          const ctx = c.getContext('2d');
-          ctx.drawImage(img, 0, 0, c.width, c.height);
-          AvatarEngine.applyFilter(c, filterName);
-          this.avatarImg = c.toDataURL('image/jpeg', 0.58);
-          const prev = document.getElementById('join-avatar-preview');
-          if (prev) prev.src = this.avatarImg;
-          AudioEngine.playVote();
-        };
-        img.src = this.avatarImg;
-      },
-
-      /* --- CONEXÃO ROBUSTA COM RETRY, KEEPALIVE E BROADCASTCHANNEL --- */
-      connect(isRetry = false) {
-        this.stopCamera();
-        const roomInp = document.getElementById('inp-room');
-        const nameInp = document.getElementById('inp-name');
-        if (roomInp) this.roomCode = roomInp.value.trim().toUpperCase();
-        if (nameInp) this.playerName = nameInp.value.trim();
-
-        if (this.roomCode.length < 4) { showToast('Digite o código de 4 letras da sala!', 'error'); return; }
-        if (!this.playerName) { showToast('Digite seu apelido!', 'error'); return; }
-
-        this.saveProfile();
-        if (!isRetry) this.retryCount = 0;
-
-        const st = document.getElementById('join-status');
-        if (st) { st.classList.remove('hidden'); st.textContent = `Conectando à sala ${this.roomCode}...`; }
-
-        // 1. Tenta BroadcastChannel local (para abas no mesmo navegador)
-        let joined = false;
-        NetworkLayer.openLocalChannel(this.roomCode, (msg) => {
-          if (msg && msg.to === this.playerId) {
-            this.usingLocal = true;
-            joined = true;
-            this.handleHostMsg(msg.payload);
-          }
-        });
-        NetworkLayer.sendLocal({
-          to: 'HOST',
-          payload: { type: 'JOIN', playerId: this.playerId, name: this.playerName, avatarImg: this.avatarImg }
-        });
-
-        // 1b. Tenta MQTT WSS (funciona em TV + celular onde WebRTC falha)
-        NetworkLayer.openMqttChannel(
-          this.roomCode,
-          (env) => {
-            const p = env && env.payload;
-            if (!p) return;
-            if (p.type === 'JOINED' && p.player && p.player.id === this.playerId) {
-              this.transportMode = 'mqtt';
-              joined = true;
-              this.startKeepalive();
-              this.handleHostMsg(p);
-            } else if (p.type === 'STATE' || p.type === 'KICKED' || p.type === 'PONG') {
-              if (this.transportMode === 'mqtt' || joined) {
-                this.handleHostMsg(p);
-              }
-            }
-          },
-          () => {
-            NetworkLayer.sendMqtt('host', {
-              type: 'JOIN',
-              playerId: this.playerId,
-              name: this.playerName,
-              avatarImg: this.avatarImg
-            });
-          }
-        );
-
-        // 2. Conecta via PeerJS WebRTC (para celulares reais)
-        setTimeout(() => {
-          if (joined) return;
-          if (this.peer) { try { this.peer.destroy(); } catch (e) {} }
-          try {
-            this.peer = new Peer(PEER_CONFIG);
-            const timeout = setTimeout(() => {
-              if (!joined) this.handleConnectFail();
-            }, 9000);
-
-            this.peer.on('open', () => {
-              this.conn = this.peer.connect(PEER_PREFIX + this.roomCode, { reliable: true, serialization: 'json' });
-              this.conn.on('open', () => {
-                clearTimeout(timeout);
-                joined = true;
-                this.conn.send({ type: 'JOIN', playerId: this.playerId, name: this.playerName, avatarImg: this.avatarImg });
-                this.startKeepalive();
-              });
-              this.conn.on('data', (data) => this.handleHostMsg(data));
-              this.conn.on('close', () => showToast('Conexão perdida. Reconecte se necessário.', 'warn'));
-              this.conn.on('error', () => { clearTimeout(timeout); if (!joined) this.handleConnectFail(); });
-            });
-            this.peer.on('error', () => { clearTimeout(timeout); if (!joined) this.handleConnectFail(); });
-          } catch (e) {
-            this.handleConnectFail();
-          }
-        }, 350);
-      },
-
-      handleConnectFail() {
-        this.retryCount++;
-        const st = document.getElementById('join-status');
-        if (this.retryCount < 3) {
-          if (st) st.textContent = `Tentando conectar novamente (${this.retryCount}/3)...`;
-          setTimeout(() => this.connect(true), 1200);
-        } else {
-          if (st) st.innerHTML = 'Não foi possível achar a sala. Confira o código na TV e clique em <strong>Entrar</strong> novamente.';
-          showToast('Falha ao conectar na sala ' + this.roomCode, 'error');
-        }
-      },
-
-      startKeepalive() {
-        clearInterval(this.pingInterval);
-        this.pingInterval = setInterval(() => {
-          this.sendToHost({ type: 'PING', playerId: this.playerId });
-        }, 5000);
-      },
-
-      sendToHost(payload) {
-        payload.playerId = this.playerId;
-        if (this.usingLocal) {
-          NetworkLayer.sendLocal({ to: 'HOST', payload });
-        } else if (this.transportMode === 'mqtt') {
-          NetworkLayer.sendMqtt('host', payload);
-        } else if (this.conn && this.conn.open) {
-          try { this.conn.send(payload); } catch (e) {}
-        }
-      },
-
-      handleHostMsg(msg) {
-        if (!msg || !msg.type) return;
-        if (msg.type === 'PONG') return;
-
-        if (msg.type === 'KICKED') {
-          clearInterval(this.pingInterval);
-          showToast(msg.reason || 'Você foi removido da sala.', 'error');
-          this.showJoinScreen(this.roomCode);
-          return;
-        }
-
-        if (msg.type === 'JOINED') {
-          this.playerId = msg.player.id;
-          this.saveProfile();
-          document.getElementById('client-my-name').textContent = msg.player.name;
-          document.getElementById('client-room-badge').textContent = this.roomCode;
-          const avImg = document.getElementById('client-my-avatar-img');
-          const avFb = document.getElementById('client-my-avatar-fallback');
-          if (avImg && msg.player.avatarImg) {
-            avImg.src = msg.player.avatarImg;
-            avImg.classList.remove('hidden');
-            avFb?.classList.add('hidden');
-          }
-          showToast('Conectado à sala ' + this.roomCode + '!', 'success');
-          this.renderWaiting('Você está na sala! 🎉', 'Olhe para a TV e aguarde o anfitrião começar a partida.');
-          return;
-        }
-
-        if (msg.type === 'STATE') {
-          this.lastState = msg;
-          if (msg.me) {
-            document.getElementById('client-my-score').textContent = msg.me.score;
-            document.getElementById('client-my-jokers').textContent = msg.me.jokers;
-          }
-          this.renderState(msg);
-        }
-      },
-
-      renderWaiting(title, subtitle) {
-        this.stopCamera();
-        document.getElementById('client-main').innerHTML = `
-          <div class="glass rounded-3xl p-8 text-center animate-pop space-y-3">
-            <div class="text-5xl">📺</div>
-            <h2 class="font-display text-2xl font-black text-white">${esc(title)}</h2>
-            <p class="text-slate-300 text-sm">${esc(subtitle)}</p>
-          </div>
-        `;
-      },
-
-      renderState(st) {
-        const ph = st.phase;
-        if (ph === 'LOBBY') {
-          this.renderWaiting('Aguardando na Sala 🎄', 'Olhe para a TV! O jogo já vai começar.');
-        } else if (['THEME_INTRO', 'WHO_REVEAL', 'POLL_REVEAL', 'CONFESSION_REVEAL', 'WORD_REVEAL', 'MEDIA_REVEAL', 'FINALE_REVEAL', 'SCOREBOARD', 'PODIUM'].includes(ph)) {
-          this.renderWaiting('Olhe para a TV! 👀', 'Acompanhe a revelação e o placar na tela grande.');
-        } else if (st.hasActed) {
-          this.renderWaiting('Enviado! ✅', 'Aguardando os outros jogadores terminarem...');
-        } else if (['WHO_VOTE', 'POLL_VOTE', 'CONFESSION_VOTE', 'WORD_VOTE', 'DRAW_VOTE', 'PHOTO_VOTE', 'FINALE_VOTE'].includes(ph)) {
-          this.jokerArmed = false;
-          this.renderVoteScreen(st);
-        } else if (ph === 'CONFESSION_WRITE' || ph === 'WORD_WRITE') {
-          this.renderTextScreen(st);
-        } else if (ph === 'DRAW_CREATE' || ph === 'FINALE_STAGE1' || ph === 'FINALE_STAGE2') {
-          this.renderDrawingEditor(st);
-        } else if (ph === 'PHOTO_CAPTURE') {
-          this.renderPhotoCapture(st);
-        }
-      },
-
-      renderVoteScreen(st) {
-        const jokers = st.me?.jokers || 0;
-        document.getElementById('client-main').innerHTML = `
-          <div class="glass rounded-3xl p-4 space-y-3 animate-pop">
-            <div class="font-display text-lg font-extrabold text-white text-center leading-snug">${esc(st.prompt)}</div>
-
-            ${jokers > 0 ? `
-              <button id="btn-joker-arm" onclick="ClientUI.toggleJoker()" class="w-full py-2.5 rounded-2xl bg-amber-500/15 border-2 border-amber-400/40 text-amber-300 font-bold text-xs transition flex items-center justify-center gap-2">
-                <span>🃏</span> Ativar Carta Coringa 2x (${jokers} restante${jokers>1?'s':''})
-              </button>
-            ` : ''}
-
-            <div class="grid grid-cols-1 gap-2.5 max-h-[58vh] overflow-y-auto pr-1">
-              ${st.options.map(opt => `
-                <button onclick="ClientUI.sendVote('${esc(opt.id)}')" class="w-full p-4 rounded-2xl bg-white/10 hover:bg-rose-600/80 active:scale-95 border border-white/15 text-white font-display font-bold text-lg text-left transition shadow">
-                  ${esc(opt.label)}
-                </button>
-              `).join('')}
             </div>
           </div>
         `;
+
+        const qrEl = document.getElementById('qrcode');
+        if (qrEl && typeof QRCode !== 'undefined') {
+          qrEl.innerHTML = '';
+          new QRCode(qrEl, { text: joinUrl, width: 168, height: 168 });
+        }
       },
 
-      toggleJoker() {
-        this.jokerArmed = !this.jokerArmed;
-        const btn = document.getElementById('btn-joker-arm');
-        if (btn) {
-          if (this.jokerArmed) {
-            btn.classList.add('joker-active', 'bg-amber-400', 'text-slate-950');
-            btn.classList.remove('bg-amber-500/15', 'text-amber-300');
-            btn.innerHTML = '<span>🃏</span> CORINGA 2x ATIVADO! Escolha seu voto 👇';
-            AudioEngine.playJoker();
+      handleIncoming(payload, conn = null, isLocal = false, transport = 'peer') {
+        if (!payload || !payload.type) return;
+        const pid = payload.playerId;
+
+        if (payload.type === 'PING') {
+          if (pid && this.players[pid]) {
+            this.players[pid].lastSeen = Date.now();
+          }
+          return;
+        }
+
+        if (payload.type === 'JOIN') {
+          const cleanName = String(payload.name || 'Jogador').trim().slice(0, 16) || 'Jogador';
+          const existingByName = Object.values(this.players).find(
+            p => p.name.trim().toLowerCase() === cleanName.toLowerCase()
+          );
+          const finalId = this.players[pid] ? pid : (existingByName ? existingByName.id : (pid || 'p-' + Date.now()));
+
+          this.players[finalId] = {
+            ...(this.players[finalId] || { score: 0, jokers: 2 }),
+            id: finalId,
+            name: cleanName,
+            avatarImg: payload.avatarImg || this.players[finalId]?.avatarImg || AvatarEngine.generateFunAvatar(cleanName),
+            transport,
+            isBot: false,
+            lastSeen: Date.now()
+          };
+
+          if (conn) this.connections[finalId] = conn;
+          if (isLocal) this.localClients.add(finalId);
+
+          AudioEngine.playJoin();
+          this.sendToPlayer(finalId, { type: 'JOINED', player: this.players[finalId] });
+          if (this.state.phase === 'LOBBY') {
+            this.renderLobby(Boolean(NetworkLayer.mqttReady));
+          }
+          this.broadcastState();
+          return;
+        }
+
+        if (!pid || !this.players[pid]) return;
+        this.players[pid].lastSeen = Date.now();
+
+        if (payload.type === 'VOTE') {
+          if (payload.useJoker && this.players[pid].jokers > 0) {
+            this.players[pid].jokers -= 1;
+            this.state.votes[pid] = { choice: payload.choice, joker: true };
           } else {
-            btn.classList.remove('joker-active', 'bg-amber-400', 'text-slate-950');
-            btn.classList.add('bg-amber-500/15', 'text-amber-300');
-            btn.innerHTML = '<span>🃏</span> Ativar Carta Coringa 2x';
+            this.state.votes[pid] = { choice: payload.choice, joker: false };
           }
+          this.broadcastState();
+        } else if (payload.type === 'SUBMIT') {
+          this.state.submissions[pid] = payload.data;
+          this.broadcastState();
         }
       },
 
-      sendVote(choiceId) {
-        AudioEngine.playVote();
-        this.sendToHost({ type: 'VOTE', choice: choiceId, useJoker: this.jokerArmed });
-        this.renderWaiting('Voto Confirmado! ✅', this.jokerArmed ? '🃏 Coringa 2x apostado! Boa sorte!' : 'Aguardando a sala votar...');
-      },
-
-      renderTextScreen(st) {
-        document.getElementById('client-main').innerHTML = `
-          <div class="glass rounded-3xl p-5 space-y-4 animate-pop">
-            <div class="font-display text-lg font-extrabold text-white text-center leading-snug">${esc(st.prompt)}</div>
-            <textarea id="inp-client-text" rows="4" maxlength="160" placeholder="Digite aqui sua resposta..." class="w-full p-3.5 rounded-2xl bg-slate-900 border border-white/15 text-white text-base focus:outline-none focus:border-amber-400 resize-none"></textarea>
-            <button onclick="ClientUI.sendText()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-display text-xl font-black shadow-xl active:scale-95 transition">
-              📤 ENVIAR RESPOSTA
-            </button>
-          </div>
-        `;
-      },
-
-      sendText() {
-        const val = document.getElementById('inp-client-text')?.value.trim();
-        if (!val) { showToast('Escreva alguma coisa antes de enviar!', 'warn'); return; }
-        AudioEngine.playVote();
-        this.sendToHost({ type: 'SUBMIT', data: val });
-        this.renderWaiting('Resposta Enviada! ✅', 'Olhe para a TV e aguarde os outros.');
-      },
-
-      /* --- EDITOR DE DESENHO NO CELULAR (CANVAS 480x360 TOUCH) --- */
-      renderDrawingEditor(st) {
-        this.drawHistory = [];
-        this.drawSticker = null;
-        const colors = ['#F43F5E', '#FACC15', '#34D399', '#38BDF8', '#A855F7', '#FFFFFF', '#0F172A'];
-        const stickers = ['🎅', '💩', '❤️', '🔥', '👑', '🍺'];
-
-        document.getElementById('client-main').innerHTML = `
-          <div class="glass rounded-3xl p-3.5 space-y-2.5 animate-pop">
-            <div class="font-display text-sm font-extrabold text-amber-300 text-center leading-tight">${esc(st.prompt)}</div>
-
-            <div class="w-full rounded-2xl overflow-hidden border-2 border-white/20 bg-slate-950">
-              <canvas id="draw-canvas" width="${AvatarEngine.DRAW_W}" height="${AvatarEngine.DRAW_H}" class="w-full h-auto block"></canvas>
-            </div>
-
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex gap-1.5">
-                ${colors.map(c => `<button onclick="ClientUI.setDrawColor('${c}')" class="w-7 h-7 rounded-full border-2 border-white/40" style="background:${c}"></button>`).join('')}
-              </div>
-              <div class="flex gap-1">
-                <button onclick="ClientUI.undoDraw()" class="px-2.5 py-1 rounded-lg bg-white/10 text-xs font-bold">↩️</button>
-                <button onclick="ClientUI.clearDraw()" class="px-2.5 py-1 rounded-lg bg-rose-500/30 text-xs font-bold">🗑️</button>
-              </div>
-            </div>
-
-            <div class="flex items-center justify-between gap-2 text-xs">
-              <div class="flex gap-1">
-                ${stickers.map(s => `<button onclick="ClientUI.setSticker('${s}')" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-base">${s}</button>`).join('')}
-              </div>
-              <div class="flex gap-1">
-                <button onclick="ClientUI.drawSize=5; ClientUI.drawSticker=null;" class="px-2 py-1 rounded-lg bg-white/10 font-bold">P</button>
-                <button onclick="ClientUI.drawSize=11; ClientUI.drawSticker=null;" class="px-2 py-1 rounded-lg bg-white/10 font-bold">M</button>
-                <button onclick="ClientUI.drawSize=20; ClientUI.drawSticker=null;" class="px-2 py-1 rounded-lg bg-white/10 font-bold">G</button>
-              </div>
-            </div>
-
-            <button onclick="ClientUI.sendDrawing()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-fuchsia-500 to-amber-400 text-slate-950 font-display text-lg font-black shadow-xl active:scale-95 transition">
-              🎨 ENVIAR OBRA DE ARTE
-            </button>
-          </div>
-        `;
-
-        const canvas = document.getElementById('draw-canvas');
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#0F172A';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-        const initBase = () => { this.drawHistory = [canvas.toDataURL('image/jpeg', 0.6)]; };
-        if (st.baseImg) {
-          const img = new Image();
-          img.onload = () => {
-            const side = 320;
-            ctx.drawImage(img, (canvas.width - side) / 2, 20, side, side);
-            initBase();
-          };
-          img.onerror = initBase;
-          img.src = st.baseImg;
-        } else {
-          initBase();
-        }
-
-        let drawing = false;
-        const getPos = (e) => {
-          const rect = canvas.getBoundingClientRect();
-          const pt = e.touches ? e.touches[0] : e;
-          return {
-            x: (pt.clientX - rect.left) * (canvas.width / rect.width),
-            y: (pt.clientY - rect.top) * (canvas.height / rect.height)
-          };
-        };
-
-        const start = (e) => {
-          e.preventDefault();
-          const pos = getPos(e);
-          if (this.drawSticker) {
-            ctx.font = '52px serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(this.drawSticker, pos.x, pos.y);
-            this.drawHistory.push(canvas.toDataURL('image/jpeg', 0.6));
-            this.drawSticker = null;
-            return;
-          }
-          drawing = true;
-          ctx.beginPath();
-          ctx.moveTo(pos.x, pos.y);
-          ctx.strokeStyle = this.drawColor;
-          ctx.lineWidth = this.drawSize;
-          ctx.lineCap = 'round';
-          ctx.lineJoin = 'round';
-        };
-        const move = (e) => {
-          if (!drawing) return;
-          e.preventDefault();
-          const pos = getPos(e);
-          ctx.lineTo(pos.x, pos.y);
-          ctx.stroke();
-        };
-        const end = () => {
-          if (!drawing) return;
-          drawing = false;
-          this.drawHistory.push(canvas.toDataURL('image/jpeg', 0.6));
-          if (this.drawHistory.length > 15) this.drawHistory.shift();
-        };
-
-        canvas.addEventListener('mousedown', start);
-        canvas.addEventListener('mousemove', move);
-        window.addEventListener('mouseup', end);
-        canvas.addEventListener('touchstart', start, { passive: false });
-        canvas.addEventListener('touchmove', move, { passive: false });
-        canvas.addEventListener('touchend', end);
-      },
-
-      setDrawColor(c) { this.drawColor = c; this.drawSticker = null; },
-      setSticker(s) { this.drawSticker = s; showToast(`Toque no desenho para colar ${s}`, 'info'); },
-
-      undoDraw() {
-        if (this.drawHistory.length <= 1) return;
-        this.drawHistory.pop();
-        const prev = this.drawHistory[this.drawHistory.length - 1];
-        const canvas = document.getElementById('draw-canvas');
-        if (!canvas) return;
-        const ctx = canvas.getContext('2d');
-        const img = new Image();
-        img.onload = () => ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        img.src = prev;
-      },
-
-      clearDraw() {
-        if (!this.drawHistory.length) return;
-        const base = this.drawHistory[0];
-        this.drawHistory = [base];
-        const canvas = document.getElementById('draw-canvas');
-        if (!canvas) return;
-        const ctx = canvas.getContext('2d');
-        const img = new Image();
-        img.onload = () => ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        img.src = base;
-      },
-
-      sendDrawing() {
-        const canvas = document.getElementById('draw-canvas');
-        if (!canvas) return;
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.55);
-        AudioEngine.playVote();
-        this.sendToHost({ type: 'SUBMIT', data: dataUrl });
-        this.renderWaiting('Obra Enviada! 🎨', 'Prepare-se para ver na TV!');
-      },
-
-      /* --- CAPTURA DE CARETA NO CELULAR --- */
-      async renderPhotoCapture(st) {
-        this.stopCamera();
-        document.getElementById('client-main').innerHTML = `
-          <div class="glass rounded-3xl p-4 space-y-3 text-center animate-pop">
-            <div class="font-display text-base font-extrabold text-emerald-300 leading-snug">${esc(st.prompt)}</div>
-            <div class="w-56 h-56 mx-auto rounded-3xl overflow-hidden border-4 border-emerald-400 bg-slate-900 relative flex items-center justify-center">
-              <video id="careta-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
-              <img id="careta-fallback" class="hidden w-full h-full object-cover" />
-            </div>
-            <div class="flex flex-col gap-2">
-              <button onclick="ClientUI.snapCareta()" id="btn-snap-careta" class="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-display text-lg font-black shadow-xl active:scale-95 transition">
-                📸 TIRAR FOTO E ENVIAR!
-              </button>
-              <button onclick="ClientUI.sendRandomCareta()" class="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition">
-                🤪 Sem câmera? Enviar Careta Aleatória
-              </button>
-            </div>
-          </div>
-        `;
-
-        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-          try {
-            this.camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 320, height: 320 }, audio: false });
-            const vid = document.getElementById('careta-video');
-            if (vid) vid.srcObject = this.camStream;
-          } catch (e) {
-            showToast('Câmera bloqueada. Use o botão de Careta Aleatória!', 'warn');
-          }
+      sendToPlayer(pid, payload) {
+        const p = this.players[pid];
+        if (!p || p.isBot) return;
+        if (this.localClients.has(pid)) {
+          NetworkLayer.sendLocal({ to: pid, payload });
+        } else if (p.transport === 'mqtt') {
+          NetworkLayer.sendMqtt('player/' + pid, payload);
+        } else if (this.connections[pid] && this.connections[pid].open) {
+          try { this.connections[pid].send(payload); } catch (e) {}
         }
       },
 
-      snapCareta() {
-        const vid = document.getElementById('careta-video');
-        if (!vid || !this.camStream) { this.sendRandomCareta(); return; }
-        const c = document.createElement('canvas');
-        c.width = AvatarEngine.SIZE; c.height = AvatarEngine.SIZE;
-        const ctx = c.getContext('2d');
-        const vw = vid.videoWidth || 240, vh = vid.videoHeight || 240;
-        const side = Math.min(vw, vh);
-        ctx.drawImage(vid, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, c.width, c.height);
-        const img = c.toDataURL('image/jpeg', 0.58);
-        AudioEngine.playCamera();
-        this.stopCamera();
-        this.sendToHost({ type: 'SUBMIT', data: img });
-        this.renderWaiting('Careta Enviada! 📸', 'Olhe para a TV!');
-      },
-
-      sendRandomCareta() {
-        this.stopCamera();
-        const img = AvatarEngine.generateBotCareta(this.playerName);
-        AudioEngine.playCamera();
-        this.sendToHost({ type: 'SUBMIT', data: img });
-        this.renderWaiting('Careta Enviada! 🤪', 'Olhe para a TV!');
-      }
-    };
-
-    const ClientUI = {
-      peer: null,
-      conn: null,
-      camStream: null,
-      pingInterval: null,
-      roomCode: '',
-      playerId: '',
-      playerName: '',
-      avatarImg: '',
-      usingLocal: false,
-      transportMode: '',
-      retryCount: 0,
-      jokerArmed: false,
-      lastState: null,
-      drawColor: '#F43F5E',
-      drawSize: 11,
-      drawSticker: null,
-      drawHistory: [],
-
-      loadProfile() {
-        try {
-          const raw = localStorage.getItem(PROFILE_KEY);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (parsed && parsed.playerId) {
-              return { playerId: parsed.playerId, name: parsed.name || '' };
-            }
-          }
-        } catch (e) {}
-        return { playerId: 'p-' + Math.random().toString(36).slice(2, 10), name: '' };
-      },
-
-      saveProfile() {
-        try {
-          localStorage.setItem(PROFILE_KEY, JSON.stringify({ playerId: this.playerId, name: this.playerName }));
-        } catch (e) {}
-      },
-
-      stopCamera() {
-        if (this.camStream) {
-          this.camStream.getTracks().forEach((t) => t.stop());
-          this.camStream = null;
-        }
-      },
-
-      showJoinScreen(prefillRoom = '') {
-        AudioEngine.ensure();
-        this.stopCamera();
-        const prof = this.loadProfile();
-        this.playerId = prof.playerId;
-        this.playerName = prof.name || '';
-        this.avatarImg = AvatarEngine.generateFunAvatar(this.playerName || 'Natal');
-        if (prefillRoom) this.roomCode = prefillRoom.toUpperCase();
-
-        switchView('view-client');
-        document.getElementById('client-my-name').textContent = 'Entrar na Sala';
-        document.getElementById('client-room-badge').textContent = this.roomCode || '----';
-        document.getElementById('client-my-score').textContent = '0';
-        document.getElementById('client-my-jokers').textContent = '2';
-
-        document.getElementById('client-main').innerHTML = `
-          <div class="glass rounded-3xl p-5 space-y-4 animate-pop">
-            <div class="text-center">
-              <h2 class="font-display text-2xl font-black text-white">📱 Entrar na Festa</h2>
-              <p class="text-xs text-slate-400">Digite o código da TV e personalize sua foto!</p>
-            </div>
-
-            <div class="grid grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs font-bold text-slate-300 mb-1">Código da Sala</label>
-                <input id="inp-room" type="text" maxlength="4" value="${esc(this.roomCode)}" placeholder="EX: AB12" class="w-full px-3.5 py-3 rounded-xl bg-slate-900 border border-white/15 text-amber-300 font-mono text-xl font-black uppercase text-center tracking-widest focus:outline-none focus:border-amber-400" />
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-300 mb-1">Seu Apelido</label>
-                <input id="inp-name" type="text" maxlength="16" value="${esc(this.playerName)}" placeholder="Seu nome" class="w-full px-3.5 py-3 rounded-xl bg-slate-900 border border-white/15 text-white font-bold text-base focus:outline-none focus:border-emerald-400" />
-              </div>
-            </div>
-
-            <div class="bg-slate-900/70 rounded-2xl p-3.5 border border-white/10 text-center space-y-3">
-              <div class="flex items-center justify-center gap-4">
-                <div class="relative w-24 h-24 rounded-2xl overflow-hidden border-2 border-amber-400 bg-slate-800 shrink-0">
-                  <img id="join-avatar-preview" src="${this.avatarImg}" class="w-full h-full object-cover" />
-                  <video id="join-cam-video" autoplay playsinline muted class="hidden w-full h-full object-cover"></video>
-                </div>
-                <div class="flex flex-col gap-2 text-left">
-                  <button onclick="ClientUI.toggleJoinCamera()" id="btn-join-cam" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition">📸 Abrir Câmera</button>
-                  <button onclick="ClientUI.captureJoinSelfie()" id="btn-join-snap" class="hidden px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black transition">✨ Tirar Selfie!</button>
-                  <button onclick="ClientUI.generateRandomAvatar()" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition">🎲 Avatar Aleatório</button>
-                </div>
-              </div>
-
-              <div class="flex flex-wrap justify-center gap-1.5">
-                <button onclick="ClientUI.applyJoinFilter('natal')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold">🎅 Noel</button>
-                <button onclick="ClientUI.applyJoinFilter('olhao')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold">👀 Olhão</button>
-                <button onclick="ClientUI.applyJoinFilter('thug')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold">🕶️ Thug</button>
-                <button onclick="ClientUI.applyJoinFilter('procurado')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold">🤠 Procurado</button>
-                <button onclick="ClientUI.applyJoinFilter('pixel')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold">👾 Pixel</button>
-              </div>
-            </div>
-
-            <div id="join-status" class="hidden text-center text-xs font-bold text-amber-300"></div>
-
-            <button onclick="ClientUI.connect()" id="btn-join-go" class="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:brightness-110 text-slate-950 font-display text-xl font-black shadow-xl active:scale-95 transition">
-              🚀 ENTRAR NA SALA
-            </button>
-          </div>
-        `;
-      },
-
-      toggleJoinCamera() {
-        const vid = document.getElementById('join-cam-video');
-        const img = document.getElementById('join-avatar-preview');
-        const snap = document.getElementById('btn-join-snap');
-        if (!vid || !img || !snap) return;
-
-        if (this.camStream) {
-          this.stopCamera();
-          vid.classList.add('hidden');
-          img.classList.remove('hidden');
-          snap.classList.add('hidden');
-          return;
-        }
-
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          showToast('Câmera indisponível neste navegador. Use o Avatar Aleatório!', 'warn');
-          return;
-        }
-
-        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 320, height: 320 }, audio: false })
-          .then((stream) => {
-            this.camStream = stream;
-            vid.srcObject = stream;
-            vid.classList.remove('hidden');
-            img.classList.add('hidden');
-            snap.classList.remove('hidden');
-          })
-          .catch(() => {
-            showToast('Permissão de câmera negada. Use o Avatar Aleatório!', 'warn');
+      broadcastState() {
+        Object.keys(this.players).forEach((pid) => {
+          const p = this.players[pid];
+          if (p.isBot) return;
+          const hasActed = Boolean(this.state.votes[pid] || this.state.submissions[pid]);
+          this.sendToPlayer(pid, {
+            type: 'STATE',
+            phase: this.state.phase,
+            prompt: this.state.currentItem?.text || '',
+            options: this.state.currentOptions || [],
+            baseImg: this.state.currentBaseImg || null,
+            hasActed,
+            me: { id: p.id, name: p.name, score: p.score || 0, jokers: p.jokers ?? 2 }
           });
+        });
       },
 
-      generateRandomAvatar() {
-        this.stopCamera();
-        const name = document.getElementById('inp-name')?.value.trim() || this.playerName || 'Natal';
-        const faces = ['🎅', '🤶', '😈', '🤡', '🍺', '🦌', '👽', '🦊', '👑', '🔥', '🦄', '🥂'];
-        const em = faces[Math.floor(Math.random() * faces.length)];
-        this.avatarImg = AvatarEngine.generateFunAvatar(name + Math.random(), em);
-        const prev = document.getElementById('join-avatar-preview');
-        const vid = document.getElementById('join-cam-video');
-        if (prev) { prev.src = this.avatarImg; prev.classList.remove('hidden'); }
-        if (vid) vid.classList.add('hidden');
-        document.getElementById('btn-join-snap')?.classList.add('hidden');
-        AudioEngine.playVote();
-      },
-
-      captureJoinSelfie() {
-        const vid = document.getElementById('join-cam-video');
-        const img = document.getElementById('join-avatar-preview');
-        if (!vid || !this.camStream) return;
-        const c = document.createElement('canvas');
-        c.width = AvatarEngine.SIZE; c.height = AvatarEngine.SIZE;
-        const ctx = c.getContext('2d');
-        const vw = vid.videoWidth || 240, vh = vid.videoHeight || 240;
-        const side = Math.min(vw, vh);
-        ctx.drawImage(vid, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, c.width, c.height);
-        this.avatarImg = c.toDataURL('image/jpeg', 0.58);
-        AudioEngine.playCamera();
-        this.stopCamera();
-        vid.classList.add('hidden');
-        img.src = this.avatarImg;
-        img.classList.remove('hidden');
-        document.getElementById('btn-join-snap')?.classList.add('hidden');
-      },
-
-      applyJoinFilter(filterName) {
-        const img = new Image();
-        img.onload = () => {
-          const c = document.createElement('canvas');
-          c.width = AvatarEngine.SIZE; c.height = AvatarEngine.SIZE;
-          const ctx = c.getContext('2d');
-          ctx.drawImage(img, 0, 0, c.width, c.height);
-          AvatarEngine.applyFilter(c, filterName);
-          this.avatarImg = c.toDataURL('image/jpeg', 0.58);
-          const prev = document.getElementById('join-avatar-preview');
-          if (prev) prev.src = this.avatarImg;
-          AudioEngine.playVote();
+      addBot() {
+        const idx = Object.values(this.players).filter(p => p.isBot).length;
+        const name = BOT_NAMES[idx % BOT_NAMES.length] + (idx >= BOT_NAMES.length ? ` ${idx + 1}` : '');
+        const id = 'bot-' + (idx + 1) + '-' + Date.now();
+        this.players[id] = {
+          id,
+          name,
+          avatarImg: AvatarEngine.generateFunAvatar(name, ['🤖', '🎅', '🤶', '🍻'][idx % 4]),
+          score: 0,
+          jokers: 2,
+          isBot: true
         };
-        img.src = this.avatarImg;
+        AudioEngine.playJoin();
+        this.renderLobby(Boolean(NetworkLayer.mqttReady));
       },
 
-      connect(isRetry = false) {
-        this.stopCamera();
-        const roomInp = document.getElementById('inp-room');
-        const nameInp = document.getElementById('inp-name');
-        if (roomInp) this.roomCode = roomInp.value.trim().toUpperCase();
-        if (nameInp) this.playerName = nameInp.value.trim();
-
-        if (this.roomCode.length < 4) { showToast('Digite o código de 4 letras da sala!', 'error'); return; }
-        if (!this.playerName) { showToast('Digite seu apelido!', 'error'); return; }
-
-        this.saveProfile();
-        if (!isRetry) this.retryCount = 0;
-
-        const st = document.getElementById('join-status');
-        if (st) { st.classList.remove('hidden'); st.textContent = `Conectando à sala ${this.roomCode}...`; }
-
-        let joined = false;
-        NetworkLayer.openLocalChannel(this.roomCode, (msg) => {
-          if (msg && msg.to === this.playerId) {
-            this.usingLocal = true;
-            joined = true;
-            this.handleHostMsg(msg.payload);
-          }
-        });
-        NetworkLayer.sendLocal({
-          to: 'HOST',
-          payload: { type: 'JOIN', playerId: this.playerId, name: this.playerName, avatarImg: this.avatarImg }
-        });
-
-        NetworkLayer.openMqttChannel(
-          this.roomCode,
-          (env) => {
-            const p = env && env.payload;
-            if (!p) return;
-            if (p.type === 'JOINED' && p.player && p.player.id === this.playerId) {
-              this.transportMode = 'mqtt';
-              joined = true;
-              this.startKeepalive();
-              this.handleHostMsg(p);
-            } else if (p.type === 'STATE' || p.type === 'KICKED' || p.type === 'PONG') {
-              if (this.transportMode === 'mqtt' || joined) {
-                this.handleHostMsg(p);
-              }
-            }
-          },
-          () => {
-            NetworkLayer.sendMqtt('host', {
-              type: 'JOIN',
-              playerId: this.playerId,
-              name: this.playerName,
-              avatarImg: this.avatarImg
-            });
-          }
-        );
-
-        setTimeout(() => {
-          if (joined) return;
-          if (this.peer) { try { this.peer.destroy(); } catch (e) {} }
-          try {
-            if (typeof Peer === 'undefined') { this.handleConnectFail(); return; }
-            this.peer = new Peer(PEER_CONFIG);
-            const timeout = setTimeout(() => {
-              if (!joined) this.handleConnectFail();
-            }, 9000);
-
-            this.peer.on('open', () => {
-              this.conn = this.peer.connect(PEER_PREFIX + this.roomCode, { reliable: true, serialization: 'json' });
-              this.conn.on('open', () => {
-                clearTimeout(timeout);
-                joined = true;
-                this.conn.send({ type: 'JOIN', playerId: this.playerId, name: this.playerName, avatarImg: this.avatarImg });
-                this.startKeepalive();
-              });
-              this.conn.on('data', (data) => this.handleHostMsg(data));
-              this.conn.on('close', () => showToast('Conexão perdida. Reconecte se necessário.', 'warn'));
-              this.conn.on('error', () => { clearTimeout(timeout); if (!joined) this.handleConnectFail(); });
-            });
-            this.peer.on('error', () => { clearTimeout(timeout); if (!joined) this.handleConnectFail(); });
-          } catch (e) {
-            this.handleConnectFail();
-          }
-        }, 350);
+      openTestTab() {
+        const url = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(this.roomCode)}`;
+        window.open(url, '_blank', 'noopener,noreferrer');
       },
 
-      handleConnectFail() {
-        this.retryCount++;
-        const st = document.getElementById('join-status');
-        if (this.retryCount < 3) {
-          if (st) st.textContent = `Tentando conectar novamente (${this.retryCount}/3)...`;
-          setTimeout(() => this.connect(true), 1200);
+      openPlayersModal() {
+        const m = document.getElementById('players-modal');
+        const list = document.getElementById('players-modal-list');
+        if (!m || !list) return;
+        const players = Object.values(this.players);
+        list.innerHTML = players.map(p => `
+          <div class="p-3 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <img src="${esc(p.avatarImg || '')}" alt="" class="w-10 h-10 rounded-xl object-cover" />
+              <div class="min-w-0">
+                <div class="font-bold text-white truncate">${esc(p.name)}</div>
+                <div class="text-xs text-slate-400">${p.score || 0} pts • ${p.jokers ?? 2} coringas</div>
+              </div>
+            </div>
+            <button onclick="HostEngine.kickPlayer('${esc(p.id)}')" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold">Remover</button>
+          </div>
+        `).join('') || '<div class="text-slate-400 text-sm text-center py-6">Nenhum jogador na sala.</div>';
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+      },
+
+      closePlayersModal() {
+        const m = document.getElementById('players-modal');
+        if (!m) return;
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      },
+
+      kickPlayer(pid) {
+        if (!this.players[pid]) return;
+        this.sendToPlayer(pid, { type: 'KICKED', reason: 'Você foi removido pelo anfitrião.' });
+        delete this.players[pid];
+        delete this.connections[pid];
+        this.localClients.delete(pid);
+        delete this.state.votes[pid];
+        delete this.state.submissions[pid];
+        showToast('Jogador removido.', 'info');
+        if (this.state.phase === 'LOBBY') {
+          this.renderLobby(Boolean(NetworkLayer.mqttReady));
         } else {
-          if (st) st.innerHTML = 'Não foi possível achar a sala. Confira o código na TV e clique em <strong>Entrar</strong> novamente.';
-          showToast('Falha ao conectar na sala ' + this.roomCode, 'error');
+          this.openPlayersModal();
         }
+        this.broadcastState();
       },
 
-      startKeepalive() {
-        clearInterval(this.pingInterval);
-        this.pingInterval = setInterval(() => {
-          this.sendToHost({ type: 'PING', playerId: this.playerId });
-        }, 5000);
-      },
-
-      sendToHost(payload) {
-        payload.playerId = this.playerId;
-        if (this.usingLocal) {
-          NetworkLayer.sendLocal({ to: 'HOST', payload });
-        } else if (this.transportMode === 'mqtt') {
-          NetworkLayer.sendMqtt('host', payload);
-        } else if (this.conn && this.conn.open) {
-          try { this.conn.send(payload); } catch (e) {}
-        }
-      },
-
-      handleHostMsg(msg) {
-        if (!msg || !msg.type) return;
-        if (msg.type === 'PONG') return;
-
-        if (msg.type === 'KICKED') {
-          clearInterval(this.pingInterval);
-          showToast(msg.reason || 'Você foi removido da sala.', 'error');
-          this.showJoinScreen(this.roomCode);
+      startGame() {
+        const count = Object.keys(this.players).length;
+        if (count < 1) {
+          showToast('Adicione pelo menos 1 jogador ou Bot para iniciar!', 'warn');
           return;
         }
+        this.state.isCoop = count === 2 && !this.config.coopManual;
+        this.state.coopScore = 0;
+        this.state.coopMaxPossible = 0;
+        this.state.roundNumber = 1;
+        this.state.phase = 'WHO_VOTE';
+        document.getElementById('host-header-status').textContent = 'Rodada 1 — Quem da Sala?';
+        document.getElementById('btn-host-players').classList.remove('hidden');
+        document.getElementById('btn-host-players').classList.add('flex');
 
-        if (msg.type === 'JOINED') {
-          this.playerId = msg.player.id;
-          this.saveProfile();
-          document.getElementById('client-my-name').textContent = msg.player.name;
-          document.getElementById('client-room-badge').textContent = this.roomCode;
-          const avImg = document.getElementById('client-my-avatar-img');
-          const avFb = document.getElementById('client-my-avatar-fallback');
-          if (avImg && msg.player.avatarImg) {
-            avImg.src = msg.player.avatarImg;
-            avImg.classList.remove('hidden');
-            avFb?.classList.add('hidden');
-          }
-          showToast('Conectado à sala ' + this.roomCode + '!', 'success');
-          this.renderWaiting('Você está na sala! 🎉', 'Olhe para a TV e aguarde o anfitrião começar a partida.');
-          return;
-        }
+        const pool = (DB.who || []).filter(q => q.active !== false);
+        const item = pool[Math.floor(Math.random() * pool.length)] || { text: 'Quem da sala tem mais chances de ser preso no próximo ano?' };
+        this.state.currentItem = item;
+        this.state.votes = {};
+        this.state.submissions = {};
+        this.state.currentOptions = Object.values(this.players).map(p => ({ id: p.id, label: p.name }));
 
-        if (msg.type === 'STATE') {
-          this.lastState = msg;
-          if (msg.me) {
-            document.getElementById('client-my-score').textContent = msg.me.score;
-            document.getElementById('client-my-jokers').textContent = msg.me.jokers;
-          }
-          this.renderState(msg);
-        }
-      },
-
-      renderWaiting(title, subtitle) {
-        this.stopCamera();
-        document.getElementById('client-main').innerHTML = `
-          <div class="glass rounded-3xl p-8 text-center animate-pop space-y-3">
-            <div class="text-5xl">📺</div>
-            <h2 class="font-display text-2xl font-black text-white">${esc(title)}</h2>
-            <p class="text-slate-300 text-sm">${esc(subtitle)}</p>
+        document.getElementById('host-main').innerHTML = `
+          <div class="glass rounded-3xl p-8 max-w-3xl w-full text-center space-y-4 animate-pop">
+            <div class="text-xs uppercase tracking-widest text-amber-300 font-bold">Rodada 1 • Quem da Sala?</div>
+            <h2 class="font-display text-3xl sm:text-4xl font-black text-white">${esc(item.text)}</h2>
+            <p class="text-slate-300 text-sm">Votem nos celulares! A sala está pronta.</p>
           </div>
         `;
+        this.broadcastState();
       },
 
-      renderState(st) {
-        const ph = st.phase;
-        if (ph === 'LOBBY') {
-          this.renderWaiting('Aguardando na Sala 🎄', 'Olhe para a TV! O jogo já vai começar.');
-        } else if (['THEME_INTRO', 'WHO_REVEAL', 'POLL_REVEAL', 'CONFESSION_REVEAL', 'WORD_REVEAL', 'MEDIA_REVEAL', 'FINALE_REVEAL', 'SCOREBOARD', 'PODIUM'].includes(ph)) {
-          this.renderWaiting('Olhe para a TV! 👀', 'Acompanhe a revelação e o placar na tela grande.');
-        } else if (st.hasActed) {
-          this.renderWaiting('Enviado! ✅', 'Aguardando os outros jogadores terminarem...');
-        } else if (['WHO_VOTE', 'POLL_VOTE', 'CONFESSION_VOTE', 'WORD_VOTE', 'DRAW_VOTE', 'PHOTO_VOTE', 'FINALE_VOTE'].includes(ph)) {
-          this.jokerArmed = false;
-          this.renderVoteScreen(st);
-        } else if (ph === 'CONFESSION_WRITE' || ph === 'WORD_WRITE') {
-          this.renderTextScreen(st);
-        } else if (ph === 'DRAW_CREATE' || ph === 'FINALE_STAGE1' || ph === 'FINALE_STAGE2') {
-          this.renderDrawingEditor(st);
-        } else if (ph === 'PHOTO_CAPTURE') {
-          this.renderPhotoCapture(st);
-        }
-      },
-
-      renderVoteScreen(st) {
-        const jokers = st.me?.jokers || 0;
-        document.getElementById('client-main').innerHTML = `
-          <div class="glass rounded-3xl p-4 space-y-3 animate-pop">
-            <div class="font-display text-lg font-extrabold text-white text-center leading-snug">${esc(st.prompt)}</div>
-
-            ${jokers > 0 ? `
-              <button id="btn-joker-arm" onclick="ClientUI.toggleJoker()" class="w-full py-2.5 rounded-2xl bg-amber-500/15 border-2 border-amber-400/40 text-amber-300 font-bold text-xs transition flex items-center justify-center gap-2">
-                <span>🃏</span> Ativar Carta Coringa 2x (${jokers} restante${jokers>1?'s':''})
-              </button>
-            ` : ''}
-
-            <div class="grid grid-cols-1 gap-2.5 max-h-[58vh] overflow-y-auto pr-1">
-              ${st.options.map(opt => `
-                <button onclick="ClientUI.sendVote('${esc(opt.id)}')" class="w-full p-4 rounded-2xl bg-white/10 hover:bg-rose-600/80 active:scale-95 border border-white/15 text-white font-display font-bold text-lg text-left transition shadow">
-                  ${esc(opt.label)}
-                </button>
-              `).join('')}
-            </div>
-          </div>
-        `;
-      },
-
-      toggleJoker() {
-        this.jokerArmed = !this.jokerArmed;
-        const btn = document.getElementById('btn-joker-arm');
-        if (btn) {
-          if (this.jokerArmed) {
-            btn.classList.add('joker-active', 'bg-amber-400', 'text-slate-950');
-            btn.classList.remove('bg-amber-500/15', 'text-amber-300');
-            btn.innerHTML = '<span>🃏</span> CORINGA 2x ATIVADO! Escolha seu voto 👇';
-            AudioEngine.playJoker();
-          } else {
-            btn.classList.remove('joker-active', 'bg-amber-400', 'text-slate-950');
-            btn.classList.add('bg-amber-500/15', 'text-amber-300');
-            btn.innerHTML = '<span>🃏</span> Ativar Carta Coringa 2x';
-          }
-        }
-      },
-
-      sendVote(choiceId) {
-        AudioEngine.playVote();
-        this.sendToHost({ type: 'VOTE', choice: choiceId, useJoker: this.jokerArmed });
-        this.renderWaiting('Voto Confirmado! ✅', this.jokerArmed ? '🃏 Coringa 2x apostado! Boa sorte!' : 'Aguardando a sala votar...');
-      },
-
-      renderTextScreen(st) {
-        document.getElementById('client-main').innerHTML = `
-          <div class="glass rounded-3xl p-5 space-y-4 animate-pop">
-            <div class="font-display text-lg font-extrabold text-white text-center leading-snug">${esc(st.prompt)}</div>
-            <textarea id="inp-client-text" rows="4" maxlength="160" placeholder="Digite aqui sua resposta..." class="w-full p-3.5 rounded-2xl bg-slate-900 border border-white/15 text-white text-base focus:outline-none focus:border-amber-400 resize-none"></textarea>
-            <button onclick="ClientUI.sendText()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-display text-xl font-black shadow-xl active:scale-95 transition">
-              📤 ENVIAR RESPOSTA
-            </button>
-          </div>
-        `;
-      },
-
-      sendText() {
-        const val = document.getElementById('inp-client-text')?.value.trim();
-        if (!val) { showToast('Escreva alguma coisa antes de enviar!', 'warn'); return; }
-        AudioEngine.playVote();
-        this.sendToHost({ type: 'SUBMIT', data: val });
-        this.renderWaiting('Resposta Enviada! ✅', 'Olhe para a TV e aguarde os outros.');
-      },
-
-      renderDrawingEditor(st) {
-        this.drawHistory = [];
-        this.drawSticker = null;
-        const colors = ['#F43F5E', '#FACC15', '#34D399', '#38BDF8', '#A855F7', '#FFFFFF', '#0F172A'];
-        const stickers = ['🎅', '💩', '❤️', '🔥', '👑', '🍺'];
-
-        document.getElementById('client-main').innerHTML = `
-          <div class="glass rounded-3xl p-3.5 space-y-2.5 animate-pop">
-            <div class="font-display text-sm font-extrabold text-amber-300 text-center leading-tight">${esc(st.prompt)}</div>
-
-            <div class="w-full rounded-2xl overflow-hidden border-2 border-white/20 bg-slate-950">
-              <canvas id="draw-canvas" width="${AvatarEngine.DRAW_W}" height="${AvatarEngine.DRAW_H}" class="w-full h-auto block"></canvas>
-            </div>
-
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex gap-1.5">
-                ${colors.map(c => `<button onclick="ClientUI.setDrawColor('${c}')" class="w-7 h-7 rounded-full border-2 border-white/40" style="background:${c}"></button>`).join('')}
-              </div>
-              <div class="flex gap-1">
-                <button onclick="ClientUI.undoDraw()" class="px-2.5 py-1 rounded-lg bg-white/10 text-xs font-bold">↩️</button>
-                <button onclick="ClientUI.clearDraw()" class="px-2.5 py-1 rounded-lg bg-rose-500/30 text-xs font-bold">🗑️</button>
-              </div>
-            </div>
-
-            <div class="flex items-center justify-between gap-2 text-xs">
-              <div class="flex gap-1">
-                ${stickers.map(s => `<button onclick="ClientUI.setSticker('${s}')" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-base">${s}</button>`).join('')}
-              </div>
-              <div class="flex gap-1">
-                <button onclick="ClientUI.drawSize=5; ClientUI.drawSticker=null;" class="px-2 py-1 rounded-lg bg-white/10 font-bold">P</button>
-                <button onclick="ClientUI.drawSize=11; ClientUI.drawSticker=null;" class="px-2 py-1 rounded-lg bg-white/10 font-bold">M</button>
-                <button onclick="ClientUI.drawSize=20; ClientUI.drawSticker=null;" class="px-2 py-1 rounded-lg bg-white/10 font-bold">G</button>
-              </div>
-            </div>
-
-            <button onclick="ClientUI.sendDrawing()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-fuchsia-500 to-amber-400 text-slate-950 font-display text-lg font-black shadow-xl active:scale-95 transition">
-              🎨 ENVIAR OBRA DE ARTE
-            </button>
-          </div>
-        `;
-
-        const canvas = document.getElementById('draw-canvas');
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#0F172A';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-        const initBase = () => { this.drawHistory = [canvas.toDataURL('image/jpeg', 0.6)]; };
-        if (st.baseImg) {
-          const img = new Image();
-          img.onload = () => {
-            const side = 320;
-            ctx.drawImage(img, (canvas.width - side) / 2, 20, side, side);
-            initBase();
-          };
-          img.onerror = initBase;
-          img.src = st.baseImg;
-        } else {
-          initBase();
-        }
-
-        let drawing = false;
-        const getPos = (e) => {
-          const rect = canvas.getBoundingClientRect();
-          const pt = e.touches ? e.touches[0] : e;
-          return {
-            x: (pt.clientX - rect.left) * (canvas.width / rect.width),
-            y: (pt.clientY - rect.top) * (canvas.height / rect.height)
-          };
-        };
-
-        const start = (e) => {
-          e.preventDefault();
-          const pos = getPos(e);
-          if (this.drawSticker) {
-            ctx.font = '52px serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(this.drawSticker, pos.x, pos.y);
-            this.drawHistory.push(canvas.toDataURL('image/jpeg', 0.6));
-            this.drawSticker = null;
-            return;
-          }
-          drawing = true;
-          ctx.beginPath();
-          ctx.moveTo(pos.x, pos.y);
-          ctx.strokeStyle = this.drawColor;
-          ctx.lineWidth = this.drawSize;
-          ctx.lineCap = 'round';
-          ctx.lineJoin = 'round';
-        };
-        const move = (e) => {
-          if (!drawing) return;
-          e.preventDefault();
-          const pos = getPos(e);
-          ctx.lineTo(pos.x, pos.y);
-          ctx.stroke();
-        };
-        const end = () => {
-          if (!drawing) return;
-          drawing = false;
-          this.drawHistory.push(canvas.toDataURL('image/jpeg', 0.6));
-          if (this.drawHistory.length > 15) this.drawHistory.shift();
-        };
-
-        canvas.addEventListener('mousedown', start);
-        canvas.addEventListener('mousemove', move);
-        window.addEventListener('mouseup', end);
-        canvas.addEventListener('touchstart', start, { passive: false });
-        canvas.addEventListener('touchmove', move, { passive: false });
-        canvas.addEventListener('touchend', end);
-      },
-
-      setDrawColor(c) { this.drawColor = c; this.drawSticker = null; },
-      setSticker(s) { this.drawSticker = s; showToast(`Toque no desenho para colar ${s}`, 'info'); },
-
-      undoDraw() {
-        if (this.drawHistory.length <= 1) return;
-        this.drawHistory.pop();
-        const prev = this.drawHistory[this.drawHistory.length - 1];
-        const canvas = document.getElementById('draw-canvas');
-        if (!canvas) return;
-        const ctx = canvas.getContext('2d');
-        const img = new Image();
-        img.onload = () => ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        img.src = prev;
-      },
-
-      clearDraw() {
-        if (!this.drawHistory.length) return;
-        const base = this.drawHistory[0];
-        this.drawHistory = [base];
-        const canvas = document.getElementById('draw-canvas');
-        if (!canvas) return;
-        const ctx = canvas.getContext('2d');
-        const img = new Image();
-        img.onload = () => ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        img.src = base;
-      },
-
-      sendDrawing() {
-        const canvas = document.getElementById('draw-canvas');
-        if (!canvas) return;
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.55);
-        AudioEngine.playVote();
-        this.sendToHost({ type: 'SUBMIT', data: dataUrl });
-        this.renderWaiting('Obra Enviada! 🎨', 'Prepare-se para ver na TV!');
-      },
-
-      async renderPhotoCapture(st) {
-        this.stopCamera();
-        document.getElementById('client-main').innerHTML = `
-          <div class="glass rounded-3xl p-4 space-y-3 text-center animate-pop">
-            <div class="font-display text-base font-extrabold text-emerald-300 leading-snug">${esc(st.prompt)}</div>
-            <div class="w-56 h-56 mx-auto rounded-3xl overflow-hidden border-4 border-emerald-400 bg-slate-900 relative flex items-center justify-center">
-              <video id="careta-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
-              <img id="careta-fallback" class="hidden w-full h-full object-cover" />
-            </div>
-            <div class="flex flex-col gap-2">
-              <button onclick="ClientUI.snapCareta()" id="btn-snap-careta" class="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-display text-lg font-black shadow-xl active:scale-95 transition">
-                📸 TIRAR FOTO E ENVIAR!
-              </button>
-              <button onclick="ClientUI.sendRandomCareta()" class="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition">
-                🤪 Sem câmera? Enviar Careta Aleatória
-              </button>
-            </div>
-          </div>
-        `;
-
-        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-          try {
-            this.camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 320, height: 320 }, audio: false });
-            const vid = document.getElementById('careta-video');
-            if (vid) vid.srcObject = this.camStream;
-          } catch (e) {
-            showToast('Câmera bloqueada. Use o botão de Careta Aleatória!', 'warn');
-          }
-        }
-      },
-
-      snapCareta() {
-        const vid = document.getElementById('careta-video');
-        if (!vid || !this.camStream) { this.sendRandomCareta(); return; }
-        const c = document.createElement('canvas');
-        c.width = AvatarEngine.SIZE; c.height = AvatarEngine.SIZE;
-        const ctx = c.getContext('2d');
-        const vw = vid.videoWidth || 240, vh = vid.videoHeight || 240;
-        const side = Math.min(vw, vh);
-        ctx.drawImage(vid, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, c.width, c.height);
-        const img = c.toDataURL('image/jpeg', 0.58);
-        AudioEngine.playCamera();
-        this.stopCamera();
-        this.sendToHost({ type: 'SUBMIT', data: img });
-        this.renderWaiting('Careta Enviada! 📸', 'Olhe para a TV!');
-      },
-
-      sendRandomCareta() {
-        this.stopCamera();
-        const img = AvatarEngine.generateBotCareta(this.playerName);
-        AudioEngine.playCamera();
-        this.sendToHost({ type: 'SUBMIT', data: img });
-        this.renderWaiting('Careta Enviada! 🤪', 'Olhe para a TV!');
+      confirmExit() {
+        showConfirm('Sair da Sala?', 'Isso encerrará a sala atual na TV.', () => {
+          clearInterval(this.state.timerInterval);
+          clearInterval(this.state.autoInterval);
+          NetworkLayer.closeLocalChannel();
+          NetworkLayer.closeMqttChannel();
+          switchView('view-landing');
+        });
       }
     };
 
     /* =========================================================================
-       8. EDITOR DE PERGUNTAS IN-PLACE, BUSCA E JSON
+       7. CLIENT UI (CONTROLE NO CELULAR)
        ========================================================================= */
     const QuestionEditor = {
       tab: 'who',
