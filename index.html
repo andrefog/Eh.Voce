@@ -7,7 +7,9 @@
 
   <!-- Tailwind CSS via CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- PeerJS (WebRTC Zero-Backend) -->
+  <!-- MQTT over WebSockets (WSS - atravessa NAT/TV/4G onde WebRTC falha) -->
+  <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <!-- PeerJS (WebRTC Zero-Backend - fallback) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <!-- QRCode.js -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -284,6 +286,8 @@
        1. CONSTANTES, ICE SERVERS, 10 CENÁRIOS TEMÁTICOS & BANCO DE PERGUNTAS
        ========================================================================= */
     const PEER_PREFIX = 'evc-natal-';
+    const MQTT_BROKER_WSS = 'wss://broker.emqx.io:8084/mqtt';
+    const MQTT_TOPIC_PREFIX = 'evoce/natal/v3/';
     const STORAGE_KEY = 'evoce_full_natal_db_v3';
     const PROFILE_KEY = 'evoce_client_profile_v3';
 
@@ -691,6 +695,10 @@
        ========================================================================= */
     const NetworkLayer = {
       bc: null,
+      mqttClient: null,
+      mqttTopic: '',
+      mqttReady: false,
+
       openLocalChannel(roomCode, onMsg) {
         this.closeLocalChannel();
         if (typeof BroadcastChannel !== 'undefined') {
@@ -708,6 +716,62 @@
           try { this.bc.close(); } catch (e) {}
           this.bc = null;
         }
+      },
+
+      openMqttChannel(roomCode, onEnvelope, onReady) {
+        this.closeMqttChannel();
+        if (typeof mqtt === 'undefined') return;
+        this.mqttTopic = MQTT_TOPIC_PREFIX + roomCode.toUpperCase();
+        this.mqttReady = false;
+        const clientId = 'evc-' + Math.random().toString(36).slice(2, 10);
+        try {
+          const client = mqtt.connect(MQTT_BROKER_WSS, {
+            clientId,
+            clean: true,
+            reconnectPeriod: 2000,
+            connectTimeout: 8000
+          });
+          client.on('connect', () => {
+            client.subscribe(this.mqttTopic + '/#', { qos: 0 }, (err) => {
+              if (!err) {
+                this.mqttReady = true;
+                if (typeof onReady === 'function') onReady();
+              }
+            });
+          });
+          client.on('message', (topic, message) => {
+            try {
+              const envelope = JSON.parse(message.toString());
+              if (envelope && envelope.senderId !== clientId) {
+                onEnvelope(envelope);
+              }
+            } catch (e) {}
+          });
+          client.on('error', () => {});
+          this.mqttClient = { client, clientId };
+        } catch (e) {}
+      },
+
+      sendMqtt(subChannel, payload) {
+        if (!this.mqttClient || !this.mqttClient.client || !this.mqttClient.client.connected) return false;
+        try {
+          const envelope = {
+            senderId: this.mqttClient.clientId,
+            payload
+          };
+          this.mqttClient.client.publish(this.mqttTopic + '/' + subChannel, JSON.stringify(envelope), { qos: 0 });
+          return true;
+        } catch (e) {
+          return false;
+        }
+      },
+
+      closeMqttChannel() {
+        this.mqttReady = false;
+        if (this.mqttClient && this.mqttClient.client) {
+          try { this.mqttClient.client.end(true); } catch (e) {}
+        }
+        this.mqttClient = null;
       }
     };
 
@@ -778,1557 +842,19 @@
           if (msg && msg.to === 'HOST') this.handleIncoming(msg.payload, null, true);
         });
 
-        try {
-          this.peer = new Peer(PEER_PREFIX + this.roomCode, PEER_CONFIG);
-          this.peer.on('open', () => {
-            document.getElementById('host-header-status').textContent = 'Lobby — Sala Aberta';
-            showToast('Sala ' + this.roomCode + ' criada! Escaneie o QR Code.', 'success');
+        NetworkLayer.openMqttChannel(
+          this.roomCode,
+          (env) => {
+            if (env && env.payload) {
+              this.handleIncoming(env.payload, null, false, 'mqtt');
+            }
+          },
+          () => {
+            document.getElementById('host-header-status').textContent = 'Lobby — Sala Aberta (WSS)';
             this.renderLobby(true);
-          });
-          this.peer.on('connection', (conn) => {
-            conn.on('data', (data) => this.handleIncoming(data, conn, false));
-            conn.on('close', () => {
-              const pid = Object.keys(this.connections).find(k => this.connections[k] === conn);
-              if (pid && this.players[pid]) {
-                this.players[pid].connected = false;
-                if (this.state.phase === 'LOBBY') this.renderLobby(true);
-                this.refreshPlayersModal();
-              }
-            });
-          });
-          this.peer.on('error', (err) => {
-            console.warn('PeerJS Host error:', err);
-            showToast('WebRTC lento ou indisponível. Teste local por aba continua ativo.', 'warn');
-            this.renderLobby(true);
-          });
-        } catch (e) {
-          this.renderLobby(true);
-        }
-      },
-
-      confirmExit() {
-        showConfirm('Encerrar Sala?', 'Todos os jogadores conectados serão desconectados.', () => {
-          clearInterval(this.state.timerInterval);
-          this.clearAutoAdvance();
-          NetworkLayer.closeLocalChannel();
-          if (this.peer) { try { this.peer.destroy(); } catch (e) {} }
-          this.peer = null;
-          switchView('view-landing');
-        });
-      },
-
-      /* --- REDE HOST <-> CLIENTES --- */
-      sendToPlayer(pid, payload) {
-        const p = this.players[pid];
-        if (!p || p.isBot) return;
-        if (this.localClients.has(pid)) {
-          NetworkLayer.sendLocal({ to: pid, payload });
-        }
-        const conn = this.connections[pid];
-        if (conn && conn.open) {
-          try { conn.send(payload); } catch (e) {}
-        }
-      },
-
-      handleIncoming(msg, conn, isLocal) {
-        if (!msg || !msg.type) return;
-
-        if (msg.type === 'PING') {
-          if (isLocal && msg.playerId) NetworkLayer.sendLocal({ to: msg.playerId, payload: { type: 'PONG' } });
-          else if (conn && conn.open) { try { conn.send({ type: 'PONG' }); } catch (e) {} }
-          return;
-        }
-
-        if (msg.type === 'JOIN') {
-          const cleanName = (msg.name || 'Jogador').trim().slice(0, 18);
-          const normName = cleanName.toLowerCase();
-          let pid = msg.playerId || ('p-' + Math.random().toString(36).slice(2, 9));
-
-          // Deduplicação inteligente: mesmo playerId OU mesmo nome normalizado
-          const existingByName = Object.values(this.players).find(
-            p => !p.isBot && p.id !== pid && p.name.trim().toLowerCase() === normName
-          );
-          if (existingByName) {
-            pid = existingByName.id;
           }
+        );
 
-          if (isLocal) {
-            this.localClients.add(pid);
-          } else if (conn) {
-            this.connections[pid] = conn;
-          }
-
-          if (this.players[pid]) {
-            this.players[pid].name = cleanName;
-            if (msg.avatarImg) this.players[pid].avatarImg = msg.avatarImg;
-            this.players[pid].connected = true;
-            showToast(`${cleanName} reconectou!`, 'info');
-          } else {
-            this.players[pid] = {
-              id: pid,
-              name: cleanName,
-              avatarImg: msg.avatarImg || AvatarEngine.generateFunAvatar(cleanName),
-              score: 0,
-              jokers: 2,
-              isBot: false,
-              connected: true,
-              stats: { votedMost: 0, jokersHit: 0 }
-            };
-            AudioEngine.playJoin();
-            showToast(`${cleanName} entrou na sala!`, 'success');
-          }
-
-          this.sendToPlayer(pid, { type: 'JOINED', player: this.players[pid], roomCode: this.roomCode });
-          if (this.state.phase === 'LOBBY') this.renderLobby(true);
-          else this.sendStateToPlayer(pid);
-          this.refreshPlayersModal();
-          return;
-        }
-
-        const pid = msg.playerId;
-        if (!pid || !this.players[pid]) return;
-
-        if (msg.type === 'VOTE') {
-          this.registerVote(pid, msg.choice, !!msg.useJoker);
-        } else if (msg.type === 'SUBMIT') {
-          this.registerSubmission(pid, msg.data);
-        }
-      },
-
-      /* --- EXPULSAR / REMOVER JOGADORES --- */
-      kickPlayer(pid) {
-        const p = this.players[pid];
-        if (!p) return;
-        const name = p.name;
-        this.sendToPlayer(pid, { type: 'KICKED', reason: 'Você foi removido(a) da sala pelo anfitrião.' });
-        if (this.connections[pid]) {
-          try { this.connections[pid].close(); } catch (e) {}
-          delete this.connections[pid];
-        }
-        this.localClients.delete(pid);
-        delete this.players[pid];
-        delete this.state.votes[pid];
-        delete this.state.submissions[pid];
-        showToast(`${name} foi removido(a) da sala.`, 'warn');
-
-        if (this.state.phase === 'LOBBY') {
-          this.renderLobby(true);
-        } else {
-          this.checkPhaseCompletion();
-          this.updateStatusChips();
-        }
-        this.refreshPlayersModal();
-      },
-
-      openPlayersModal() {
-        const m = document.getElementById('players-modal');
-        m.classList.remove('hidden');
-        m.classList.add('flex');
-        this.refreshPlayersModal();
-      },
-
-      closePlayersModal() {
-        const m = document.getElementById('players-modal');
-        m.classList.add('hidden');
-        m.classList.remove('flex');
-      },
-
-      refreshPlayersModal() {
-        const listEl = document.getElementById('players-modal-list');
-        if (!listEl) return;
-        const list = Object.values(this.players);
-        if (!list.length) {
-          listEl.innerHTML = '<div class="text-center text-slate-400 py-6 text-sm">Nenhum jogador na sala.</div>';
-          return;
-        }
-        listEl.innerHTML = list.map(p => `
-          <div class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-white/5 border border-white/10">
-            <div class="flex items-center gap-3 min-w-0">
-              <img src="${p.avatarImg}" class="w-10 h-10 rounded-xl object-cover border border-white/20 shrink-0" />
-              <div class="min-w-0">
-                <div class="font-bold text-white text-sm truncate">${esc(p.name)} ${p.isBot ? '<span class="text-[10px] text-amber-300">(BOT)</span>' : ''}</div>
-                <div class="text-xs text-slate-400">${p.score} pts • ${p.connected ? '<span class="text-emerald-400">Online</span>' : '<span class="text-rose-400">Offline</span>'}</div>
-              </div>
-            </div>
-            <button onclick="HostEngine.kickPlayer('${p.id}')" class="px-3 py-1.5 rounded-xl bg-rose-600/30 hover:bg-rose-600 text-rose-200 hover:text-white text-xs font-bold transition shrink-0">Remover ✖</button>
-          </div>
-        `).join('');
-      },
-
-      /* --- BOTS & TESTE EM ABA LOCAL --- */
-      addBot() {
-        const used = Object.values(this.players).map(p => p.name);
-        const avail = BOT_NAMES.filter(n => !used.includes(n));
-        const name = avail.length ? avail[0] : 'Bot Natalino #' + (Object.keys(this.players).length + 1);
-        const id = 'bot-' + Math.random().toString(36).slice(2, 8);
-        this.players[id] = {
-          id,
-          name,
-          avatarImg: AvatarEngine.generateFunAvatar(name),
-          score: 0,
-          jokers: 2,
-          isBot: true,
-          connected: true,
-          stats: { votedMost: 0, jokersHit: 0 }
-        };
-        AudioEngine.playJoin();
-        this.renderLobby(true);
-      },
-
-      openLocalTestTab() {
-        const base = window.location.href.split('?')[0].split('#')[0];
-        window.open(base + '?room=' + this.roomCode, '_blank');
-      },
-
-      /* --- LOBBY UI --- */
-      renderLobby(isReady = true) {
-        clearInterval(this.state.timerInterval);
-        this.clearAutoAdvance();
-        this.state.phase = 'LOBBY';
-        document.getElementById('host-timer-bar-wrap').classList.add('hidden');
-        document.getElementById('btn-host-players').classList.add('hidden');
-        document.getElementById('host-header-status').textContent = isReady ? 'Lobby — Aguardando Jogadores' : 'Abrindo Sala...';
-
-        const list = Object.values(this.players);
-        const baseUrl = window.location.href.split('?')[0].split('#')[0];
-        const joinUrl = `${baseUrl}?room=${this.roomCode}`;
-        const canStart = list.length >= 2;
-        const autoCoop = list.length === 2;
-
-        const modeMeta = [
-          { k: 'who', label: '🎯 Quem da Sala' },
-          { k: 'poll', label: '⚡ Polêmica' },
-          { k: 'confession', label: '🤫 Confissão' },
-          { k: 'word', label: '💬 Na Berlinda' },
-          { k: 'draw', label: '🎨 Desenho' },
-          { k: 'photo', label: '📸 Careta' }
-        ];
-
-        document.getElementById('host-main').innerHTML = `
-          <div class="w-full grid grid-cols-1 lg:grid-cols-12 gap-5 items-start animate-pop">
-            <!-- QR CODE & ENTRADA -->
-            <div class="lg:col-span-4 glass rounded-3xl p-5 text-center space-y-4">
-              <div class="text-xs font-bold uppercase tracking-widest text-amber-300">📱 Escaneie com o Celular</div>
-              <div class="bg-white p-3 rounded-2xl inline-block shadow-xl min-h-[176px] min-w-[176px] flex items-center justify-center">
-                ${isReady ? '<div id="qrcode"></div>' : '<div class="text-slate-600 text-xs font-bold p-6">Conectando...</div>'}
-              </div>
-              <div>
-                <div class="text-xs text-slate-400">Código da Sala</div>
-                <div class="font-display text-5xl font-black tracking-widest text-amber-300">${this.roomCode}</div>
-              </div>
-              <div class="flex flex-wrap gap-2 justify-center">
-                <button onclick="HostEngine.copyJoinLink('${esc(joinUrl)}')" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white transition">📋 Copiar Link</button>
-                <button onclick="HostEngine.openLocalTestTab()" class="px-3.5 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/30 text-xs font-bold text-sky-200 transition">🪟 Abrir Aba Teste</button>
-                <button onclick="HostEngine.addBot()" class="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/30 text-xs font-bold text-amber-200 transition">🤖 + Bot Teste</button>
-              </div>
-            </div>
-
-            <!-- JOGADORES & CONFIGURAÇÕES -->
-            <div class="lg:col-span-8 space-y-4">
-              <div class="glass rounded-3xl p-5">
-                <div class="flex items-center justify-between mb-3">
-                  <h2 class="font-display text-xl font-black text-white">👥 Jogadores na Sala (${list.length})</h2>
-                  ${autoCoop ? '<span class="px-3 py-1 rounded-full bg-pink-500/25 border border-pink-400/40 text-pink-200 text-xs font-bold">💘 Modo 2 Jogadores Cooperativo!</span>' : ''}
-                </div>
-
-                ${list.length === 0 ? `
-                  <div class="text-center py-8 text-slate-400 text-sm border-2 border-dashed border-white/10 rounded-2xl">
-                    Escaneie o QR Code no celular ou clique em <strong>🤖 + Bot Teste</strong> / <strong>🪟 Abrir Aba Teste</strong> para começar!
-                  </div>
-                ` : `
-                  <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                    ${list.map(p => `
-                      <div class="relative group bg-white/5 border border-white/10 rounded-2xl p-3 flex flex-col items-center text-center animate-pop">
-                        <button onclick="HostEngine.kickPlayer('${p.id}')" title="Remover jogador" class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-rose-600/80 hover:bg-rose-500 text-white text-xs font-black flex items-center justify-center transition">✖</button>
-                        <img src="${p.avatarImg}" class="w-16 h-16 rounded-2xl object-cover border-2 ${p.connected ? 'border-emerald-400' : 'border-rose-500'} mb-2 shadow-md" />
-                        <div class="font-bold text-white text-sm truncate w-full">${esc(p.name)}</div>
-                        <div class="text-[10px] text-slate-400">${p.isBot ? '🤖 Bot' : (p.connected ? '🟢 Online' : '🔴 Offline')}</div>
-                      </div>
-                    `).join('')}
-                  </div>
-                `}
-              </div>
-
-              <div class="glass rounded-3xl p-5 space-y-4">
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                  <div>
-                    <label class="block text-slate-400 font-bold mb-1">Rodadas</label>
-                    <select onchange="HostEngine.config.totalRounds = Number(this.value)" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white font-bold">
-                      <option value="5" ${this.config.totalRounds===5?'selected':''}>5 Rodadas (Rápido)</option>
-                      <option value="8" ${this.config.totalRounds===8?'selected':''}>8 Rodadas (Padrão)</option>
-                      <option value="12" ${this.config.totalRounds===12?'selected':''}>12 Rodadas (Festa)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label class="block text-slate-400 font-bold mb-1">Ritmo / Tempo</label>
-                    <select onchange="HostEngine.config.speed = this.value" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white font-bold">
-                      <option value="fast" ${this.config.speed==='fast'?'selected':''}>⚡ Frenético</option>
-                      <option value="normal" ${this.config.speed==='normal'?'selected':''}>⏱️ Normal</option>
-                      <option value="relaxed" ${this.config.speed==='relaxed'?'selected':''}>🍷 Relaxado</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label class="block text-slate-400 font-bold mb-1">Nível de Zoeira</label>
-                    <select onchange="HostEngine.config.humor = this.value" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white font-bold">
-                      <option value="all" ${this.config.humor==='all'?'selected':''}>🔥 Misturado</option>
-                      <option value="zoeira" ${this.config.humor==='zoeira'?'selected':''}>😈 Só Zoeira</option>
-                      <option value="leve" ${this.config.humor==='leve'?'selected':''}>🎄 Família Leve</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label class="block text-slate-400 font-bold mb-1">Resultados / Placar</label>
-                    <select onchange="HostEngine.config.autoAdvanceSec = Number(this.value)" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white font-bold">
-                      <option value="5" ${this.config.autoAdvanceSec===5?'selected':''}>🤖 Auto (5s)</option>
-                      <option value="8" ${this.config.autoAdvanceSec===8?'selected':''}>🤖 Auto (8s)</option>
-                      <option value="12" ${this.config.autoAdvanceSec===12?'selected':''}>🤖 Auto (12s)</option>
-                      <option value="0" ${this.config.autoAdvanceSec===0?'selected':''}>👆 Manual</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <div class="text-xs text-slate-400 font-bold mb-2">Modos Ativos na Partida:</div>
-                  <div class="flex flex-wrap gap-2">
-                    ${modeMeta.map(m => `
-                      <button onclick="HostEngine.toggleMode('${m.k}')" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${this.config.modes[m.k] ? 'bg-emerald-500/25 border-emerald-400/50 text-emerald-200' : 'bg-slate-900/70 border-white/10 text-slate-500 line-through'}">
-                        ${m.label}
-                      </button>
-                    `).join('')}
-                    <button onclick="HostEngine.config.includeFinale = !HostEngine.config.includeFinale; HostEngine.renderLobby(true);" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${this.config.includeFinale ? 'bg-amber-500/25 border-amber-400/50 text-amber-200' : 'bg-slate-900/70 border-white/10 text-slate-500 line-through'}">
-                      🏆 Grand Finale
-                    </button>
-                  </div>
-                </div>
-
-                <button onclick="HostEngine.startGame()" ${canStart ? '' : 'disabled'} class="w-full py-4 rounded-2xl font-display text-2xl font-black shadow-xl transition active:scale-95 ${canStart ? 'bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400 text-slate-950 hover:brightness-110' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">
-                  ${canStart ? '🚀 COMEÇAR A ZOEIRA!' : 'Aguardando pelo menos 2 jogadores...'}
-                </button>
-              </div>
-            </div>
-          </div>
-        `;
-
-        if (isReady && typeof QRCode !== 'undefined') {
-          const qrEl = document.getElementById('qrcode');
-          if (qrEl) {
-            qrEl.innerHTML = '';
-            new QRCode(qrEl, { text: joinUrl, width: 168, height: 168, colorDark: '#0F172A', colorLight: '#FFFFFF', correctLevel: QRCode.CorrectLevel.M });
-          }
-        }
-        this.broadcastState();
-      },
-
-      toggleMode(k) {
-        this.config.modes[k] = !this.config.modes[k];
-        this.renderLobby(true);
-      },
-
-      copyJoinLink(url) {
-        const ta = document.createElement('textarea');
-        ta.value = url;
-        document.body.appendChild(ta);
-        ta.select();
-        try { document.execCommand('copy'); showToast('Link copiado! Mande no WhatsApp da família.', 'success'); }
-        catch (e) { showToast('Não foi possível copiar automaticamente.', 'error'); }
-        ta.remove();
-      },
-
-      /* --- INÍCIO DA PARTIDA & FILA DE RODADAS --- */
-      getTime(kind) {
-        const mult = this.config.speed === 'fast' ? 0.75 : (this.config.speed === 'relaxed' ? 1.35 : 1);
-        const base = { vote: 20, write: 32, draw: 40, photo: 28, finaleStep: 20 }[kind] || 20;
-        return Math.max(10, Math.round(base * mult));
-      },
-
-      filterPool(arr) {
-        let items = arr.filter(x => x.active !== false);
-        if (this.config.humor !== 'all') {
-          const f = items.filter(x => x.level === this.config.humor);
-          if (f.length) items = f;
-        }
-        return items.sort(() => Math.random() - 0.5);
-      },
-
-      startGame() {
-        const list = Object.values(this.players);
-        if (list.length < 2) { showToast('Precisa de pelo menos 2 jogadores!', 'error'); return; }
-
-        const activeModes = Object.keys(this.config.modes).filter(k => this.config.modes[k]);
-        if (!activeModes.length) { showToast('Ative pelo menos 1 modo de jogo!', 'error'); return; }
-
-        list.forEach(p => {
-          p.score = 0;
-          p.jokers = 2;
-          p.stats = { votedMost: 0, jokersHit: 0 };
-        });
-
-        this.state.isCoop = list.length === 2 || this.config.coopManual;
-        this.state.coopScore = 0;
-        this.state.coopMaxPossible = 0;
-        this.state.roundNumber = 0;
-
-        const pools = {
-          who: this.filterPool(DB.who),
-          poll: this.filterPool(DB.poll),
-          confession: this.filterPool(DB.confession),
-          word: this.filterPool(DB.word),
-          draw: this.filterPool(DB.draw),
-          photo: this.filterPool(DB.photo)
-        };
-
-        const queue = [];
-        for (let i = 0; i < this.config.totalRounds; i++) {
-          const mode = activeModes[i % activeModes.length];
-          const pool = pools[mode];
-          const item = pool.length ? pool[Math.floor(i / activeModes.length) % pool.length] : null;
-          if (item) queue.push({ mode, item });
-        }
-        if (this.config.includeFinale) {
-          queue.push({ mode: 'finale', item: null });
-        }
-
-        this.state.roundQueue = queue;
-        const btnP = document.getElementById('btn-host-players');
-        btnP.classList.remove('hidden');
-        btnP.classList.add('flex');
-        this.nextRound();
-      },
-
-      nextRound() {
-        clearInterval(this.state.timerInterval);
-        this.clearAutoAdvance();
-        document.getElementById('host-timer-bar-wrap').classList.add('hidden');
-        if (this.state.roundNumber >= this.state.roundQueue.length) {
-          this.showPodium();
-          return;
-        }
-
-        const entry = this.state.roundQueue[this.state.roundNumber];
-        this.state.roundNumber++;
-        this.state.votes = {};
-        this.state.submissions = {};
-        this.state.currentItem = entry.item;
-
-        if (entry.mode === 'finale') {
-          this.startFinale();
-          return;
-        }
-
-        const themeObj = THEMES.find(t => t.id === entry.item.theme) || THEMES[0];
-        this.state.currentTheme = themeObj;
-        document.getElementById('host-header-status').textContent = `Rodada ${this.state.roundNumber}/${this.state.roundQueue.length} • ${themeObj.icon} ${themeObj.name}`;
-
-        this.showThemeIntro(themeObj, entry.mode, () => {
-          if (entry.mode === 'who') this.startWhoRound(entry.item);
-          else if (entry.mode === 'poll') this.startPollRound(entry.item);
-          else if (entry.mode === 'confession') this.startConfessionWrite(entry.item);
-          else if (entry.mode === 'word') this.startWordWrite(entry.item);
-          else if (entry.mode === 'draw') this.startDrawRound(entry.item);
-          else if (entry.mode === 'photo') this.startPhotoRound(entry.item);
-        });
-      },
-
-      showThemeIntro(theme, mode, onDone) {
-        this.state.phase = 'THEME_INTRO';
-        this.broadcastState();
-        const modeNames = {
-          who: '🎯 QUEM DA SALA?',
-          poll: '⚡ POLÊMICA DO NATAL',
-          confession: '🤫 CONFISSÃO SECRETA',
-          word: '💬 NA BERLINDA',
-          draw: '🎨 DESENHO NA FOTO',
-          photo: '📸 DESAFIO DE CARETA'
-        };
-        document.getElementById('host-main').innerHTML = `
-          <div class="text-center animate-pop max-w-2xl">
-            <div class="inline-block px-5 py-2 rounded-full bg-gradient-to-r ${theme.color} text-white font-display font-black text-sm uppercase tracking-widest mb-4 shadow-lg">
-              Rodada ${this.state.roundNumber} de ${this.state.roundQueue.length}
-            </div>
-            <div class="text-8xl mb-4">${theme.icon}</div>
-            <h2 class="font-display text-5xl sm:text-6xl font-black text-white mb-2">${esc(theme.name)}</h2>
-            <div class="font-display text-2xl font-extrabold text-amber-300">${modeNames[mode] || ''}</div>
-          </div>
-        `;
-        AudioEngine.playReveal();
-        setTimeout(onDone, 2200);
-      },
-
-      /* --- TIMER & STATUS DOS JOGADORES NA TV --- */
-      startTimer(seconds, onEnd) {
-        clearInterval(this.state.timerInterval);
-        this.clearAutoAdvance();
-        this.state.timer = seconds;
-        this.state.timerTotal = seconds;
-        document.getElementById('host-timer-bar-wrap').classList.remove('hidden');
-        this.updateTimerUI();
-
-        this.state.timerInterval = setInterval(() => {
-          this.state.timer--;
-          if (this.state.timer <= 5 && this.state.timer > 0) AudioEngine.playTick();
-          this.updateTimerUI();
-          if (this.state.timer <= 0) {
-            clearInterval(this.state.timerInterval);
-            onEnd();
-          }
-        }, 1000);
-      },
-
-      updateTimerUI() {
-        const bar = document.getElementById('host-timer-bar');
-        const txt = document.getElementById('host-timer-text');
-        if (bar) bar.style.width = Math.max(0, (this.state.timer / this.state.timerTotal) * 100) + '%';
-        if (txt) txt.textContent = this.state.timer + 's';
-      },
-
-      statusChipsHtml(doneMap) {
-        return `<div id="host-status-chips" class="flex flex-wrap justify-center gap-2 mt-5">${
-          Object.values(this.players).map(p => {
-            const ok = !!doneMap[p.id];
-            return `
-              <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition ${ok ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200' : 'bg-white/5 border-white/10 text-slate-400'}">
-                <img src="${p.avatarImg}" class="w-5 h-5 rounded-full object-cover" />
-                <span>${esc(p.name)}</span>
-                <span>${ok ? '✅' : '⏳'}</span>
-              </div>
-            `;
-          }).join('')
-        }</div>`;
-      },
-
-      updateStatusChips() {
-        const el = document.getElementById('host-status-chips');
-        if (!el) return;
-        const isSub = ['CONFESSION_WRITE', 'WORD_WRITE', 'DRAW_CREATE', 'PHOTO_CAPTURE', 'FINALE_STAGE1', 'FINALE_STAGE2'].includes(this.state.phase);
-        const doneMap = isSub ? this.state.submissions : this.state.votes;
-        el.innerHTML = Object.values(this.players).map(p => {
-          const ok = !!doneMap[p.id];
-          return `
-            <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition ${ok ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200' : 'bg-white/5 border-white/10 text-slate-400'}">
-              <img src="${p.avatarImg}" class="w-5 h-5 rounded-full object-cover" />
-              <span>${esc(p.name)}</span>
-              <span>${ok ? '✅' : '⏳'}</span>
-            </div>
-          `;
-        }).join('');
-      },
-
-      /* --- AVANÇO AUTOMÁTICO (RESULTADOS & PLACAR) --- */
-      clearAutoAdvance() {
-        if (this.state.autoInterval) {
-          clearInterval(this.state.autoInterval);
-          this.state.autoInterval = null;
-        }
-        this.state.autoPaused = false;
-        this.state.autoCallback = null;
-      },
-
-      autoControlsHtml(label, btnClass = 'bg-amber-400 hover:bg-amber-300 text-slate-950') {
-        const sec = this.config.autoAdvanceSec;
-        return `
-          <div class="flex flex-wrap items-center justify-center gap-3">
-            <button onclick="HostEngine.runAutoNow()" class="px-9 py-4 rounded-2xl ${btnClass} font-display text-xl font-black shadow-xl active:scale-95 transition">
-              ${label}${sec > 0 ? ` <span id="auto-countdown" class="opacity-80">(${sec}s)</span>` : ''}
-            </button>
-            ${sec > 0 ? `
-              <button id="btn-auto-pause" onclick="HostEngine.toggleAutoPause()" class="px-4 py-4 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold text-sm transition">
-                ⏸️ Pausar
-              </button>
-            ` : ''}
-          </div>
-        `;
-      },
-
-      startAutoAdvance(callback) {
-        this.clearAutoAdvance();
-        this.state.autoCallback = callback;
-        const sec = this.config.autoAdvanceSec;
-        if (!sec || sec <= 0) {
-          document.getElementById('host-timer-bar-wrap').classList.add('hidden');
-          return;
-        }
-
-        this.state.autoRemaining = sec;
-        this.state.autoTotal = sec;
-        this.state.autoPaused = false;
-
-        const wrap = document.getElementById('host-timer-bar-wrap');
-        const bar = document.getElementById('host-timer-bar');
-        wrap.classList.remove('hidden');
-        if (bar) bar.style.width = '100%';
-
-        this.state.autoInterval = setInterval(() => {
-          if (this.state.autoPaused) return;
-          this.state.autoRemaining--;
-          const cd = document.getElementById('auto-countdown');
-          if (cd) cd.textContent = `(${Math.max(0, this.state.autoRemaining)}s)`;
-          if (bar) bar.style.width = Math.max(0, (this.state.autoRemaining / this.state.autoTotal) * 100) + '%';
-
-          if (this.state.autoRemaining <= 0) {
-            this.runAutoNow();
-          }
-        }, 1000);
-      },
-
-      toggleAutoPause() {
-        if (!this.state.autoInterval) return;
-        this.state.autoPaused = !this.state.autoPaused;
-        const btn = document.getElementById('btn-auto-pause');
-        if (btn) {
-          btn.textContent = this.state.autoPaused ? '▶️ Continuar' : '⏸️ Pausar';
-        }
-      },
-
-      runAutoNow() {
-        const cb = this.state.autoCallback;
-        this.clearAutoAdvance();
-        if (typeof cb === 'function') cb();
-      },
-
-      /* --- REGISTRO DE VOTOS, SUBMISSÕES E CONSENSO/ANARQUIA --- */
-      registerVote(pid, choice, useJoker) {
-        if (this.state.votes[pid]) return;
-        const p = this.players[pid];
-        let jokerUsed = false;
-        if (useJoker && p && p.jokers > 0) {
-          p.jokers--;
-          jokerUsed = true;
-          AudioEngine.playJoker();
-        } else {
-          AudioEngine.playVote();
-        }
-        this.state.votes[pid] = { choice, joker: jokerUsed };
-        this.sendStateToPlayer(pid);
-        this.updateStatusChips();
-        this.checkPhaseCompletion();
-      },
-
-      registerSubmission(pid, data) {
-        if (this.state.submissions[pid]) return;
-        this.state.submissions[pid] = data;
-        AudioEngine.playVote();
-        this.sendStateToPlayer(pid);
-        this.updateStatusChips();
-        this.checkPhaseCompletion();
-      },
-
-      checkPhaseCompletion() {
-        const total = Object.keys(this.players).length;
-        if (total === 0) return;
-        const ph = this.state.phase;
-        const isSub = ['CONFESSION_WRITE', 'WORD_WRITE', 'DRAW_CREATE', 'PHOTO_CAPTURE', 'FINALE_STAGE1', 'FINALE_STAGE2'].includes(ph);
-        const count = Object.keys(isSub ? this.state.submissions : this.state.votes).length;
-
-        if (count >= total) {
-          clearInterval(this.state.timerInterval);
-          setTimeout(() => {
-            if (ph === 'WHO_VOTE') this.revealWho();
-            else if (ph === 'POLL_VOTE') this.revealPoll();
-            else if (ph === 'CONFESSION_WRITE') this.finishConfessionWrite();
-            else if (ph === 'CONFESSION_VOTE') this.revealConfession();
-            else if (ph === 'WORD_WRITE') this.startWordVote();
-            else if (ph === 'WORD_VOTE') this.revealWord();
-            else if (ph === 'DRAW_CREATE') this.startDrawVote();
-            else if (ph === 'DRAW_VOTE') this.revealMediaVote('DESENHO VENCEDOR 🎨');
-            else if (ph === 'PHOTO_CAPTURE') this.startPhotoVote();
-            else if (ph === 'PHOTO_VOTE') this.revealMediaVote('CARETA VENCEDORA 📸');
-            else if (ph === 'FINALE_STAGE1') this.startFinaleStage2();
-            else if (ph === 'FINALE_STAGE2') this.startFinaleVote();
-            else if (ph === 'FINALE_VOTE') this.revealFinale();
-          }, 450);
-        }
-      },
-
-      evaluateVotes(multiplier = 1) {
-        const counts = {};
-        const entries = Object.entries(this.state.votes);
-        entries.forEach(([, v]) => {
-          counts[v.choice] = (counts[v.choice] || 0) + 1;
-        });
-
-        const vals = Object.values(counts);
-        const max = vals.length ? Math.max(...vals) : 0;
-        const totalVotes = entries.length;
-        const winners = Object.keys(counts).filter(k => counts[k] === max);
-
-        let verdict = 'MAIORIA';
-        let basePts = 500 * multiplier;
-        if (totalVotes === 0 || (max === 1 && totalVotes >= 2)) {
-          verdict = 'ANARQUIA';
-          basePts = 0;
-        } else if (max === totalVotes && totalVotes >= 2) {
-          verdict = 'CONSENSO';
-          basePts = 1000 * multiplier;
-        }
-
-        if (this.state.isCoop) {
-          this.state.coopMaxPossible += 1000 * multiplier;
-          if (verdict === 'CONSENSO') this.state.coopScore += 1000 * multiplier;
-        } else if (verdict !== 'ANARQUIA') {
-          entries.forEach(([pid, v]) => {
-            if (winners.includes(String(v.choice))) {
-              const p = this.players[pid];
-              if (p) {
-                const pts = v.joker ? basePts * 2 : basePts;
-                p.score += pts;
-                if (v.joker) p.stats.jokersHit++;
-              }
-            }
-          });
-        }
-
-        if (verdict === 'CONSENSO') {
-          AudioEngine.playConsensus();
-          if (typeof confetti === 'function') confetti({ particleCount: 90, spread: 75, origin: { y: 0.6 } });
-        } else if (verdict === 'ANARQUIA') {
-          AudioEngine.playAnarchy();
-        } else {
-          AudioEngine.playReveal();
-        }
-
-        return { counts, winners, max, totalVotes, verdict, basePts };
-      },
-
-      verdictBannerHtml(res) {
-        if (res.verdict === 'CONSENSO') {
-          return `<div class="inline-block px-5 py-2 rounded-full bg-emerald-500/25 border border-emerald-400 text-emerald-200 font-display font-black text-lg mb-3 animate-pop">🌟 CONSENSO TOTAL! (+${res.basePts} pts • 2x c/ Coringa)</div>`;
-        }
-        if (res.verdict === 'ANARQUIA') {
-          return `<div class="inline-block px-5 py-2 rounded-full bg-rose-500/25 border border-rose-400 text-rose-200 font-display font-black text-lg mb-3 animate-shake">💥 ANARQUIA TOTAL! Ninguém concordou (0 pts)</div>`;
-        }
-        return `<div class="inline-block px-5 py-2 rounded-full bg-amber-500/25 border border-amber-400 text-amber-200 font-display font-black text-lg mb-3">🎯 MAIORIA VENCEU! (+${res.basePts} pts • 2x c/ Coringa)</div>`;
-      },
-
-      /* =====================================================================
-         MODO 1: QUEM DA SALA?
-         ===================================================================== */
-      startWhoRound(item) {
-        this.state.phase = 'WHO_VOTE';
-        this.state.votes = {};
-        const secs = this.getTime('vote');
-        document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-4xl text-center animate-pop">
-            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-rose-500/20 border border-rose-400/30 text-rose-300 text-xs font-bold uppercase mb-4">🎯 Quem da Sala? • <span id="host-timer-text">${secs}s</span></div>
-            <h2 class="font-display text-3xl sm:text-5xl font-black text-white leading-tight mb-6">${esc(item.text)}</h2>
-            <p class="text-slate-300 text-sm">Vote no celular! Pode apostar sua Carta Coringa (2x) 🃏</p>
-            ${this.statusChipsHtml(this.state.votes)}
-          </div>
-        `;
-        this.broadcastState();
-        this.startTimer(secs, () => this.revealWho());
-        this.triggerBots();
-      },
-
-      revealWho() {
-        this.state.phase = 'WHO_REVEAL';
-        const res = this.evaluateVotes(1);
-        res.winners.forEach(wid => { if (this.players[wid]) this.players[wid].stats.votedMost++; });
-        this.broadcastState();
-
-        const sorted = Object.values(this.players).sort((a, b) => (res.counts[b.id] || 0) - (res.counts[a.id] || 0));
-        const total = Math.max(1, res.totalVotes);
-        document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-3xl text-center animate-pop">
-            ${this.verdictBannerHtml(res)}
-            <h2 class="font-display text-2xl sm:text-3xl font-bold text-slate-200 mb-5">${esc(this.state.currentItem.text)}</h2>
-            <div class="glass rounded-3xl p-6 space-y-3 mb-6 text-left">
-              ${sorted.map(p => {
-                const c = res.counts[p.id] || 0;
-                const pct = Math.round((c / total) * 100);
-                const win = res.winners.includes(p.id);
-                return `
-                  <div class="flex items-center gap-3">
-                    <img src="${p.avatarImg}" class="w-11 h-11 rounded-xl object-cover border ${win ? 'border-amber-400' : 'border-white/15'}" />
-                    <div class="w-32 font-bold text-white truncate">${esc(p.name)}</div>
-                    <div class="flex-1 h-9 bg-slate-900 rounded-xl overflow-hidden relative border border-white/10">
-                      <div class="h-full ${win ? 'bg-gradient-to-r from-amber-500 to-rose-500' : 'bg-slate-600/70'} transition-all duration-700" style="width:${pct}%"></div>
-                      <span class="absolute inset-y-0 right-3 flex items-center text-sm font-black text-white">${c} voto${c!==1?'s':''}</span>
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-            ${this.autoControlsHtml('Placar 🏆')}
-          </div>
-        `;
-        this.startAutoAdvance(() => this.showScoreboard());
-      },
-
-      /* =====================================================================
-         MODO 2: POLÊMICA (SIM/NÃO OU A/B)
-         ===================================================================== */
-      startPollRound(item) {
-        this.state.phase = 'POLL_VOTE';
-        this.state.votes = {};
-        const secs = this.getTime('vote');
-        document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-4xl text-center animate-pop">
-            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/20 border border-amber-400/30 text-amber-300 text-xs font-bold uppercase mb-4">⚡ Polêmica • <span id="host-timer-text">${secs}s</span></div>
-            <h2 class="font-display text-3xl sm:text-5xl font-black text-white leading-tight mb-6">${esc(item.text)}</h2>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl mx-auto">
-              <div class="glass rounded-2xl p-5 border-l-4 border-emerald-400 font-display text-2xl font-extrabold text-emerald-300">${esc(item.optA)}</div>
-              <div class="glass rounded-2xl p-5 border-l-4 border-rose-400 font-display text-2xl font-extrabold text-rose-300">${esc(item.optB)}</div>
-            </div>
-            ${this.statusChipsHtml(this.state.votes)}
-          </div>
-        `;
-        this.broadcastState();
-        this.startTimer(secs, () => this.revealPoll());
-        this.triggerBots();
-      },
-
-      revealPoll() {
-        this.state.phase = 'POLL_REVEAL';
-        const res = this.evaluateVotes(1);
-        this.broadcastState();
-        const q = this.state.currentItem;
-        const sideA = Object.entries(this.state.votes).filter(([, v]) => v.choice === 'A').map(([pid]) => this.players[pid]).filter(Boolean);
-        const sideB = Object.entries(this.state.votes).filter(([, v]) => v.choice === 'B').map(([pid]) => this.players[pid]).filter(Boolean);
-
-        document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-4xl text-center animate-pop">
-            ${this.verdictBannerHtml(res)}
-            <h2 class="font-display text-2xl sm:text-3xl font-bold text-white mb-6">${esc(q.text)}</h2>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6 text-left">
-              <div class="glass rounded-3xl p-5 border-t-4 border-emerald-400">
-                <div class="font-display text-lg font-extrabold text-emerald-300 mb-3">${esc(q.optA)} (${sideA.length})</div>
-                <div class="flex flex-wrap gap-2">${sideA.map(p => `<div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/10 text-xs font-bold"><img src="${p.avatarImg}" class="w-6 h-6 rounded-full object-cover"/>${esc(p.name)}</div>`).join('') || '<span class="text-slate-500 text-xs">Ninguém</span>'}</div>
-              </div>
-              <div class="glass rounded-3xl p-5 border-t-4 border-rose-400">
-                <div class="font-display text-lg font-extrabold text-rose-300 mb-3">${esc(q.optB)} (${sideB.length})</div>
-                <div class="flex flex-wrap gap-2">${sideB.map(p => `<div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/10 text-xs font-bold"><img src="${p.avatarImg}" class="w-6 h-6 rounded-full object-cover"/>${esc(p.name)}</div>`).join('') || '<span class="text-slate-500 text-xs">Ninguém</span>'}</div>
-              </div>
-            </div>
-            ${this.autoControlsHtml('Placar 🏆')}
-          </div>
-        `;
-        this.startAutoAdvance(() => this.showScoreboard());
-      },
-
-      /* =====================================================================
-         MODO 3: CONFISSÃO SECRETA
-         ===================================================================== */
-      startConfessionWrite(item) {
-        this.state.phase = 'CONFESSION_WRITE';
-        this.state.submissions = {};
-        const secs = this.getTime('write');
-        document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-4xl text-center animate-pop">
-            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-purple-500/20 border border-purple-400/30 text-purple-300 text-xs font-bold uppercase mb-4">🤫 Confissão Secreta • <span id="host-timer-text">${secs}s</span></div>
-            <h2 class="font-display text-3xl sm:text-5xl font-black text-white leading-tight mb-4">${esc(item.text)}</h2>
-            <p class="text-slate-300 text-sm">Escreva sua confissão anonimamente no celular! Depois a sala vai tentar adivinhar de quem é.</p>
-            ${this.statusChipsHtml(this.state.submissions)}
-          </div>
-        `;
-        this.broadcastState();
-        this.startTimer(secs, () => this.finishConfessionWrite());
-        this.triggerBots();
-      },
-
-      finishConfessionWrite() {
-        const list = Object.entries(this.state.submissions)
-          .filter(([, txt]) => txt && String(txt).trim().length > 0)
-          .map(([pid, text]) => ({ authorId: pid, text: String(text).trim() }))
-          .sort(() => Math.random() - 0.5);
-
-        if (!list.length) {
-          showToast('Nenhuma confissão enviada. Pulando para a próxima!', 'warn');
-          this.showScoreboard();
-          return;
-        }
-        this.state.confessionsList = list.slice(0, Math.min(3, list.length));
-        this.state.confessionIdx = 0;
-        this.startConfessionVote();
-      },
-
-      startConfessionVote() {
-        this.state.phase = 'CONFESSION_VOTE';
-        this.state.votes = {};
-        const cur = this.state.confessionsList[this.state.confessionIdx];
-        const secs = this.getTime('vote');
-        document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-4xl text-center animate-pop">
-            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-purple-500/20 border border-purple-400/30 text-purple-300 text-xs font-bold uppercase mb-4">
-              🤫 Confissão ${this.state.confessionIdx + 1}/${this.state.confessionsList.length} • <span id="host-timer-text">${secs}s</span>
-            </div>
-            <div class="glass rounded-3xl p-8 border-2 border-purple-400/40 mb-6">
-              <div class="text-xs uppercase tracking-widest text-purple-300 font-bold mb-2">Sabia que alguém nesta sala confessou:</div>
-              <div class="font-display text-3xl sm:text-4xl font-black text-white">“${esc(cur.text)}”</div>
-            </div>
-            <p class="text-amber-300 font-bold text-lg">Quem escreveu isso? Vote no celular!</p>
-            ${this.statusChipsHtml(this.state.votes)}
-          </div>
-        `;
-        this.broadcastState();
-        this.startTimer(secs, () => this.revealConfession());
-        this.triggerBots();
-      },
-
-      revealConfession() {
-        this.state.phase = 'CONFESSION_REVEAL';
-        const cur = this.state.confessionsList[this.state.confessionIdx];
-        const author = this.players[cur.authorId];
-        const winners = [];
-        let fooled = 0;
-
-        Object.entries(this.state.votes).forEach(([pid, v]) => {
-          if (pid === cur.authorId) return;
-          if (v.choice === cur.authorId) {
-            const p = this.players[pid];
-            if (p) {
-              p.score += v.joker ? 1000 : 500;
-              if (v.joker) p.stats.jokersHit++;
-              winners.push(p);
-            }
-          } else {
-            fooled++;
-          }
-        });
-        const bonus = fooled * 250;
-        if (author) author.score += bonus;
-
-        AudioEngine.playReveal();
-        if (winners.length && typeof confetti === 'function') confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });
-        this.broadcastState();
-
-        const hasMore = this.state.confessionIdx + 1 < this.state.confessionsList.length;
-        document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-3xl text-center animate-pop">
-            <div class="text-xs uppercase tracking-widest text-purple-300 font-bold mb-2">O(a) autor(a) da confissão era...</div>
-            <div class="glass rounded-3xl p-6 border-2 border-amber-400 mb-5 flex flex-col items-center">
-              <img src="${author?.avatarImg || ''}" class="w-24 h-24 rounded-3xl object-cover border-4 border-amber-400 mb-3 shadow-xl" />
-              <div class="font-display text-4xl font-black text-amber-300 mb-2">${esc(author?.name || 'Desconhecido')}</div>
-              <div class="text-slate-200 italic text-lg">“${esc(cur.text)}”</div>
-            </div>
-            <div class="grid grid-cols-2 gap-3 mb-6">
-              <div class="glass rounded-2xl p-4"><div class="text-xs text-emerald-400 font-bold mb-1">🎯 Acertaram (+500 / 2x)</div><div class="font-bold text-white text-sm">${winners.map(w => esc(w.name)).join(', ') || 'Ninguém!'}</div></div>
-              <div class="glass rounded-2xl p-4"><div class="text-xs text-amber-400 font-bold mb-1">🕵️ Bônus Disfarce</div><div class="font-bold text-white text-sm">Enganou ${fooled} (+${bonus} pts)</div></div>
-            </div>
-            ${this.autoControlsHtml(hasMore ? 'Próxima Confissão 🤫' : 'Placar 🏆')}
-          </div>
-        `;
-        this.startAutoAdvance(() => hasMore ? this.nextConfession() : this.showScoreboard());
-      },
-
-      nextConfession() { this.clearAutoAdvance(); this.state.confessionIdx++; this.startConfessionVote(); },
-
-      /* =====================================================================
-         MODO 4: NA BERLINDA (WORD GAME — COMPLETE A FRASE)
-         ===================================================================== */
-      startWordWrite(item) {
-        const list = Object.values(this.players);
-        const target = list[Math.floor(Math.random() * list.length)];
-        this.state.targetPlayerId = target.id;
-        this.state.currentItem = { ...item, renderedText: item.text.replace(/\[NOME\]/g, target.name) };
-        this.state.phase = 'WORD_WRITE';
-        this.state.submissions = {};
-        const secs = this.getTime('write');
-
-        document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-4xl text-center animate-pop">
-            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-300 text-xs font-bold uppercase mb-4">💬 Na Berlinda • <span id="host-timer-text">${secs}s</span></div>
-            <div class="flex flex-col items-center mb-4">
-              <img src="${target.avatarImg}" class="w-20 h-20 rounded-2xl object-cover border-2 border-amber-400 mb-2 shadow-lg" />
-              <div class="text-xs font-bold text-amber-300 uppercase">Alvo da Rodada: ${esc(target.name)}</div>
-            </div>
-            <h2 class="font-display text-3xl sm:text-5xl font-black text-white leading-tight mb-4">${esc(this.state.currentItem.renderedText)}</h2>
-            <p class="text-slate-300 text-sm">Digite a resposta mais engraçada no seu celular!</p>
-            ${this.statusChipsHtml(this.state.submissions)}
-          </div>
-        `;
-        this.broadcastState();
-        this.startTimer(secs, () => this.startWordVote());
-        this.triggerBots();
-      },
-
-      startWordVote() {
-        const entries = Object.entries(this.state.submissions).filter(([, t]) => t && String(t).trim());
-        if (!entries.length) { this.showScoreboard(); return; }
-        this.state.phase = 'WORD_VOTE';
-        this.state.votes = {};
-        const secs = this.getTime('vote');
-
-        document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-5xl text-center animate-pop">
-            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-300 text-xs font-bold uppercase mb-3">💬 Vote na Melhor Resposta • <span id="host-timer-text">${secs}s</span></div>
-            <h2 class="font-display text-2xl sm:text-3xl font-black text-white mb-5">${esc(this.state.currentItem.renderedText)}</h2>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4 text-left">
-              ${entries.map(([, txt]) => `
-                <div class="glass rounded-2xl p-5 border border-white/15 font-display text-xl font-bold text-amber-200">“${esc(txt)}”</div>
-              `).join('')}
-            </div>
-            ${this.statusChipsHtml(this.state.votes)}
-          </div>
-        `;
-        this.broadcastState();
-        this.startTimer(secs, () => this.revealWord());
-        this.triggerBots();
-      },
-
-      revealWord() {
-        this.state.phase = 'WORD_REVEAL';
-        const res = this.evaluateVotes(1);
-        this.broadcastState();
-        const entries = Object.entries(this.state.submissions);
-
-        document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-4xl text-center animate-pop">
-            ${this.verdictBannerHtml(res)}
-            <h2 class="font-display text-2xl font-bold text-slate-200 mb-5">${esc(this.state.currentItem.renderedText)}</h2>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6 text-left">
-              ${entries.map(([pid, txt]) => {
-                const p = this.players[pid];
-                const c = res.counts[pid] || 0;
-                const win = res.winners.includes(pid);
-                return `
-                  <div class="glass rounded-2xl p-4 border-2 ${win ? 'border-amber-400 bg-amber-500/15' : 'border-white/10'}">
-                    <div class="font-display text-lg font-bold text-white mb-2">“${esc(txt)}”</div>
-                    <div class="flex items-center justify-between text-xs">
-                      <div class="flex items-center gap-2"><img src="${p?.avatarImg || ''}" class="w-6 h-6 rounded-full object-cover"/><span class="font-bold text-slate-300">${esc(p?.name || '')}</span></div>
-                      <span class="px-2.5 py-0.5 rounded-full bg-white/10 font-black text-amber-300">${c} voto${c!==1?'s':''}</span>
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-            ${this.autoControlsHtml('Placar 🏆')}
-          </div>
-        `;
-        this.startAutoAdvance(() => this.showScoreboard());
-      },
-
-      /* =====================================================================
-         MODO 5: DESENHO NA FOTO (DRAWING GAME)
-         ===================================================================== */
-      startDrawRound(item) {
-        const list = Object.values(this.players);
-        const target = list[Math.floor(Math.random() * list.length)];
-        this.state.targetPlayerId = target.id;
-        this.state.currentItem = { ...item, renderedText: item.text.replace(/\[NOME\]/g, target.name), baseImg: target.avatarImg };
-        this.state.phase = 'DRAW_CREATE';
-        this.state.submissions = {};
-        const secs = this.getTime('draw');
-
-        document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-4xl text-center animate-pop">
-            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-fuchsia-500/20 border border-fuchsia-400/30 text-fuchsia-300 text-xs font-bold uppercase mb-4">🎨 Desenho na Foto • <span id="host-timer-text">${secs}s</span></div>
-            <img src="${target.avatarImg}" class="w-28 h-28 rounded-3xl object-cover border-4 border-fuchsia-400 mx-auto mb-4 shadow-xl" />
-            <h2 class="font-display text-3xl sm:text-5xl font-black text-white leading-tight mb-3">${esc(this.state.currentItem.renderedText)}</h2>
-            <p class="text-slate-300 text-sm">Rabisque a foto no celular com pincéis e adesivos!</p>
-            ${this.statusChipsHtml(this.state.submissions)}
-          </div>
-        `;
-        this.broadcastState();
-        this.startTimer(secs, () => this.startDrawVote());
-        this.triggerBots();
-      },
-
-      startDrawVote() {
-        const entries = Object.entries(this.state.submissions);
-        if (!entries.length) { this.showScoreboard(); return; }
-        this.state.phase = 'DRAW_VOTE';
-        this.state.votes = {};
-        const secs = this.getTime('vote');
-
-        document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-6xl text-center animate-pop">
-            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-fuchsia-500/20 border border-fuchsia-400/30 text-fuchsia-300 text-xs font-bold uppercase mb-3">🎨 Vote no Melhor Desenho • <span id="host-timer-text">${secs}s</span></div>
-            <h2 class="font-display text-2xl font-black text-white mb-4">${esc(this.state.currentItem.renderedText)}</h2>
-            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 mb-4">
-              ${entries.map(([, img], idx) => `
-                <div class="glass rounded-2xl p-2 border border-white/15">
-                  <div class="text-xs font-bold text-amber-300 mb-1">Obra #${idx + 1}</div>
-                  <img src="${img}" class="w-full aspect-[4/3] object-cover rounded-xl bg-slate-900" />
-                </div>
-              `).join('')}
-            </div>
-            ${this.statusChipsHtml(this.state.votes)}
-          </div>
-        `;
-        this.broadcastState();
-        this.startTimer(secs, () => this.revealMediaVote('DESENHO VENCEDOR 🎨'));
-        this.triggerBots();
-      },
-
-      /* =====================================================================
-         MODO 6: DESAFIO DE SELFIE / CARETA (PHOTO GAME)
-         ===================================================================== */
-      startPhotoRound(item) {
-        this.state.phase = 'PHOTO_CAPTURE';
-        this.state.submissions = {};
-        const secs = this.getTime('photo');
-
-        document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-4xl text-center animate-pop">
-            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-bold uppercase mb-4">📸 Desafio de Careta • <span id="host-timer-text">${secs}s</span></div>
-            <h2 class="font-display text-3xl sm:text-5xl font-black text-white leading-tight mb-4">${esc(item.text)}</h2>
-            <p class="text-slate-300 text-sm">Abra a câmera no celular e capriche na careta!</p>
-            ${this.statusChipsHtml(this.state.submissions)}
-          </div>
-        `;
-        this.broadcastState();
-        this.startTimer(secs, () => this.startPhotoVote());
-        this.triggerBots();
-      },
-
-      startPhotoVote() {
-        const entries = Object.entries(this.state.submissions);
-        if (!entries.length) { this.showScoreboard(); return; }
-        this.state.phase = 'PHOTO_VOTE';
-        this.state.votes = {};
-        const secs = this.getTime('vote');
-
-        document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-6xl text-center animate-pop">
-            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-bold uppercase mb-3">📸 Vote na Melhor Careta • <span id="host-timer-text">${secs}s</span></div>
-            <h2 class="font-display text-2xl font-black text-white mb-4">${esc(this.state.currentItem.text)}</h2>
-            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 mb-4">
-              ${entries.map(([pid, img]) => `
-                <div class="glass rounded-2xl p-2 border border-white/15">
-                  <img src="${img}" class="w-full aspect-square object-cover rounded-xl bg-slate-900 mb-1" />
-                  <div class="text-xs font-bold text-white truncate">${esc(this.players[pid]?.name || '')}</div>
-                </div>
-              `).join('')}
-            </div>
-            ${this.statusChipsHtml(this.state.votes)}
-          </div>
-        `;
-        this.broadcastState();
-        this.startTimer(secs, () => this.revealMediaVote('CARETA VENCEDORA 📸'));
-        this.triggerBots();
-      },
-
-      revealMediaVote(title) {
-        this.state.phase = 'MEDIA_REVEAL';
-        const res = this.evaluateVotes(1);
-        this.broadcastState();
-        const entries = Object.entries(this.state.submissions);
-
-        document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-6xl text-center animate-pop">
-            ${this.verdictBannerHtml(res)}
-            <h2 class="font-display text-3xl font-black text-amber-300 mb-5">${title}</h2>
-            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-6">
-              ${entries.map(([pid, img]) => {
-                const p = this.players[pid];
-                const c = res.counts[pid] || 0;
-                const win = res.winners.includes(pid);
-                return `
-                  <div class="glass rounded-2xl p-2.5 border-2 ${win ? 'border-amber-400 scale-105 shadow-xl' : 'border-white/10'}">
-                    <img src="${img}" class="w-full aspect-square object-cover rounded-xl mb-2" />
-                    <div class="flex items-center justify-between text-xs px-1">
-                      <span class="font-bold text-white truncate">${esc(p?.name || '')}</span>
-                      <span class="font-black text-amber-300">${c} voto${c!==1?'s':''}</span>
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-            ${this.autoControlsHtml('Placar 🏆')}
-          </div>
-        `;
-        this.startAutoAdvance(() => this.showScoreboard());
-      },
-
-      /* =====================================================================
-         MODO 7: GRAND FINALE — PASSA O DESENHO (PONTOS EM DOBRO!)
-         ===================================================================== */
-      startFinale() {
-        const ids = Object.keys(this.players);
-        const prompts = this.filterPool(DB.finale);
-        this.state.finaleData = {};
-        ids.forEach((pid, idx) => {
-          const pr = prompts[idx % prompts.length]?.text || 'Papai Noel demitido';
-          this.state.finaleData[pid] = {
-            ownerId: pid,
-            prompt: pr,
-            stage1Img: this.players[pid].avatarImg,
-            stage2Img: this.players[pid].avatarImg
-          };
-        });
-
-        this.state.phase = 'FINALE_STAGE1';
-        this.state.submissions = {};
-        const secs = this.getTime('finaleStep');
-        document.getElementById('host-header-status').textContent = '🏆 GRAND FINALE (Pontos em Dobro!)';
-
-        document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-4xl text-center animate-pop">
-            <div class="inline-block px-5 py-1.5 rounded-full bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950 font-display font-black text-sm uppercase mb-4">🏆 GRAND FINALE — ETAPA 1/2 (2x PONTOS) • <span id="host-timer-text">${secs}s</span></div>
-            <h2 class="font-display text-4xl sm:text-5xl font-black text-white mb-3">Transforme sua própria foto!</h2>
-            <p class="text-slate-300 text-base">Cada jogador recebeu um personagem secreto no celular. Comece a desenhar rápido — já vamos trocar as telas!</p>
-            ${this.statusChipsHtml(this.state.submissions)}
-          </div>
-        `;
-        AudioEngine.playJoker();
-        this.broadcastState();
-        this.startTimer(secs, () => this.startFinaleStage2());
-        this.triggerBots();
-      },
-
-      startFinaleStage2() {
-        const ids = Object.keys(this.players);
-        ids.forEach(pid => {
-          if (this.state.submissions[pid]) {
-            this.state.finaleData[pid].stage1Img = this.state.submissions[pid];
-            this.state.finaleData[pid].stage2Img = this.state.submissions[pid];
-          }
-        });
-
-        // Passa o desenho para o próximo jogador da roda!
-        this.state.finaleAssignments = {};
-        ids.forEach((pid, idx) => {
-          const targetId = ids[(idx + 1) % ids.length];
-          this.state.finaleAssignments[pid] = targetId;
-        });
-
-        this.state.phase = 'FINALE_STAGE2';
-        this.state.submissions = {};
-        const secs = this.getTime('finaleStep');
-
-        document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-4xl text-center animate-pop">
-            <div class="inline-block px-5 py-1.5 rounded-full bg-gradient-to-r from-rose-500 to-purple-500 text-white font-display font-black text-sm uppercase mb-4">🔄 TROCOU! ETAPA 2/2 • <span id="host-timer-text">${secs}s</span></div>
-            <h2 class="font-display text-4xl sm:text-5xl font-black text-amber-300 mb-3">Finalize (ou sabote) o desenho do amigo!</h2>
-            <p class="text-slate-300 text-base">Você recebeu o desenho inacabado de outro jogador. Termine a obra de arte antes do tempo acabar!</p>
-            ${this.statusChipsHtml(this.state.submissions)}
-          </div>
-        `;
-        AudioEngine.playReveal();
-        this.broadcastState();
-        this.startTimer(secs, () => this.startFinaleVote());
-        this.triggerBots();
-      },
-
-      startFinaleVote() {
-        Object.entries(this.state.submissions).forEach(([drawerId, img]) => {
-          const targetId = this.state.finaleAssignments[drawerId];
-          if (targetId && this.state.finaleData[targetId]) {
-            this.state.finaleData[targetId].stage2Img = img;
-          }
-        });
-
-        this.state.phase = 'FINALE_VOTE';
-        this.state.votes = {};
-        const secs = this.getTime('vote');
-        const works = Object.values(this.state.finaleData);
-
-        document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-6xl text-center animate-pop">
-            <div class="inline-block px-5 py-1.5 rounded-full bg-amber-400 text-slate-950 font-display font-black text-sm uppercase mb-3">🏆 VOTAÇÃO DO GRAND FINALE (2x PONTOS) • <span id="host-timer-text">${secs}s</span></div>
-            <h2 class="font-display text-3xl font-black text-white mb-4">Qual obra coletiva ficou mais lendária?</h2>
-            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-4">
-              ${works.map(f => `
-                <div class="glass rounded-2xl p-2.5 border border-white/15">
-                  <div class="text-xs font-bold text-amber-300 mb-1 truncate">${esc(f.prompt)}</div>
-                  <img src="${f.stage2Img}" class="w-full aspect-square object-cover rounded-xl bg-slate-900" />
-                </div>
-              `).join('')}
-            </div>
-            ${this.statusChipsHtml(this.state.votes)}
-          </div>
-        `;
-        this.broadcastState();
-        this.startTimer(secs, () => this.revealFinale());
-        this.triggerBots();
-      },
-
-      revealFinale() {
-        this.state.phase = 'FINALE_REVEAL';
-        const res = this.evaluateVotes(2);
-        this.broadcastState();
-        const works = Object.values(this.state.finaleData);
-
-        document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-6xl text-center animate-pop">
-            ${this.verdictBannerHtml(res)}
-            <h2 class="font-display text-3xl sm:text-4xl font-black text-amber-300 mb-5">🏆 Galeria do Grand Finale</h2>
-            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-6">
-              ${works.map(f => {
-                const c = res.counts[f.ownerId] || 0;
-                const win = res.winners.includes(f.ownerId);
-                return `
-                  <div class="glass rounded-3xl p-3 border-2 ${win ? 'border-amber-400 scale-105' : 'border-white/10'}">
-                    <div class="text-xs font-bold text-amber-300 mb-1">${esc(f.prompt)}</div>
-                    <img src="${f.stage2Img}" class="w-full aspect-square object-cover rounded-2xl mb-2" />
-                    <div class="font-black text-white text-sm">${c} voto${c!==1?'s':''}</div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-            ${this.autoControlsHtml('🎉 VER PÓDIO FINAL!', 'bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950')}
-          </div>
-        `;
-        this.startAutoAdvance(() => this.showPodium());
-      },
-
-      /* --- PLACAR INTERMEDIÁRIO --- */
-      showScoreboard() {
-        this.clearAutoAdvance();
-        this.state.phase = 'SCOREBOARD';
-        document.getElementById('host-timer-bar-wrap').classList.add('hidden');
-        this.broadcastState();
-        const isLast = this.state.roundNumber >= this.state.roundQueue.length;
-
-        if (this.state.isCoop) {
-          const pct = this.state.coopMaxPossible ? Math.round((this.state.coopScore / this.state.coopMaxPossible) * 100) : 0;
-          document.getElementById('host-main').innerHTML = `
-            <div class="w-full max-w-2xl text-center animate-pop">
-              <h2 class="font-display text-4xl font-black text-pink-300 mb-4">💘 Medidor de Sintonia</h2>
-              <div class="glass rounded-3xl p-8 mb-6">
-                <div class="font-display text-7xl font-black text-amber-300 mb-3">${pct}%</div>
-                <div class="h-8 bg-slate-900 rounded-full overflow-hidden border border-white/15 mb-4">
-                  <div class="h-full bg-gradient-to-r from-pink-500 to-amber-400 transition-all duration-700" style="width:${pct}%"></div>
-                </div>
-                <div class="text-slate-300 font-bold">Pontuação Cooperativa: ${this.state.coopScore} pts</div>
-              </div>
-              ${this.autoControlsHtml(isLast ? '🎉 Ver Veredito Final!' : 'Próxima Rodada ➡️', 'bg-emerald-500 hover:bg-emerald-400 text-slate-950')}
-            </div>
-          `;
-          this.startAutoAdvance(() => this.nextRound());
-          return;
-        }
-
-        const sorted = Object.values(this.players).sort((a, b) => b.score - a.score);
-        document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-3xl animate-pop">
-            <h2 class="font-display text-4xl font-black text-center text-amber-300 mb-5">🏆 Placar da Festa</h2>
-            <div class="glass rounded-3xl p-5 space-y-2.5 mb-6">
-              ${sorted.map((p, i) => `
-                <div class="flex items-center justify-between p-3.5 rounded-2xl ${i===0?'bg-amber-500/20 border border-amber-400/50':'bg-white/5 border border-white/10'}">
-                  <div class="flex items-center gap-3">
-                    <span class="font-display text-2xl font-black w-8 text-center ${i===0?'text-amber-300':'text-slate-400'}">${i+1}º</span>
-                    <img src="${p.avatarImg}" class="w-12 h-12 rounded-2xl object-cover border border-white/20" />
-                    <div>
-                      <div class="font-bold text-white">${esc(p.name)}</div>
-                      <div class="text-xs text-slate-400">🃏 ${p.jokers} coringa(s)</div>
-                    </div>
-                  </div>
-                  <div class="font-display text-3xl font-black text-white">${p.score} <span class="text-xs text-slate-400 font-normal">pts</span></div>
-                </div>
-              `).join('')}
-            </div>
-            <div class="text-center">
-              ${this.autoControlsHtml(isLast ? '🎉 Ver Pódio Final!' : 'Próxima Rodada ➡️', 'bg-emerald-500 hover:bg-emerald-400 text-slate-950')}
-            </div>
-          </div>
-        `;
-        this.startAutoAdvance(() => this.nextRound());
-      },
-
-      /* --- PÓDIO FINAL --- */
-      showPodium() {
-        this.clearAutoAdvance();
-        this.state.phase = 'PODIUM';
-        document.getElementById('host-timer-bar-wrap').classList.add('hidden');
-        this.broadcastState();
-        AudioEngine.playWin();
-        if (typeof confetti === 'function') {
-          confetti({ particleCount: 150, spread: 100, origin: { y: 0.55 } });
-        }
-
-        if (this.state.isCoop) {
-          const pct = this.state.coopMaxPossible ? Math.round((this.state.coopScore / this.state.coopMaxPossible) * 100) : 0;
-          const title = pct >= 80 ? 'ALMAS GÊMEAS DO CAOS 💘🔥' : (pct >= 50 ? 'DUPLA SINTONIZADA 🥂' : 'PRECISAM CONVERSAR MAIS 😅');
-          document.getElementById('host-main').innerHTML = `
-            <div class="w-full max-w-2xl text-center animate-pop">
-              <div class="text-7xl mb-3">💘</div>
-              <h2 class="font-display text-4xl sm:text-5xl font-black text-amber-300 mb-3">${title}</h2>
-              <div class="glass rounded-3xl p-8 mb-6">
-                <div class="font-display text-7xl font-black text-white mb-2">${pct}%</div>
-                <div class="text-slate-300">Sintonia Total • ${this.state.coopScore} pontos</div>
-              </div>
-              <button onclick="HostEngine.renderLobby(true)" class="px-10 py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-display text-xl font-black shadow-xl">🔄 Jogar Novamente</button>
-            </div>
-          `;
-          return;
-        }
-
-        const sorted = Object.values(this.players).sort((a, b) => b.score - a.score);
-        const champ = sorted[0];
-        const mostTargeted = [...sorted].sort((a, b) => (b.stats?.votedMost || 0) - (a.stats?.votedMost || 0))[0];
-
-        document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-4xl text-center animate-pop">
-            <div class="text-6xl mb-2">👑</div>
-            <h2 class="font-display text-4xl sm:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-rose-400 to-emerald-300 mb-6">
-              ${esc(champ?.name || 'Campeão')} VENCEU!
-            </h2>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6 items-end">
-              ${sorted.slice(0, 3).map((p, idx) => `
-                <div class="glass rounded-3xl p-5 border-2 ${idx===0?'border-amber-400 bg-amber-500/15 sm:order-2 scale-105':(idx===1?'border-slate-400 sm:order-1':'border-orange-700 sm:order-3')}">
-                  <div class="text-3xl mb-2">${['🥇','🥈','🥉'][idx]}</div>
-                  <img src="${p.avatarImg}" class="w-20 h-20 rounded-2xl object-cover mx-auto border-2 border-white/25 mb-2" />
-                  <div class="font-display text-xl font-black text-white truncate">${esc(p.name)}</div>
-                  <div class="font-display text-2xl font-black text-amber-300">${p.score} pts</div>
-                </div>
-              `).join('')}
-            </div>
-            ${mostTargeted ? `
-              <div class="glass rounded-2xl p-4 max-w-md mx-auto mb-6 text-sm">
-                🎯 <strong>Troféu Vidraça da Noite:</strong> <span class="text-rose-300 font-bold">${esc(mostTargeted.name)}</span> (mais apontado(a) pela sala!)
-              </div>
-            ` : ''}
-            <button onclick="HostEngine.renderLobby(true)" class="px-10 py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-display text-xl font-black shadow-xl active:scale-95 transition">
-              🔄 Voltar ao Lobby e Jogar de Novo
-            </button>
-          </div>
-        `;
-      },
-
-      /* --- BROADCAST DE ESTADO PARA OS CELULARES --- */
-      broadcastState() {
-        Object.keys(this.players).forEach(pid => this.sendStateToPlayer(pid));
-      },
-
-      sendStateToPlayer(pid) {
-        const p = this.players[pid];
-        if (!p || p.isBot) return;
-
-        const playersLite = Object.values(this.players).map(pl => ({ id: pl.id, name: pl.name }));
-        let payload = {
-          type: 'STATE',
-          phase: this.state.phase,
-          me: { score: p.score, jokers: p.jokers, name: p.name },
-          hasActed: false,
-          prompt: '',
-          options: [],
-          baseImg: null
-        };
-
-        const ph = this.state.phase;
-        if (ph === 'WHO_VOTE') {
-          payload.prompt = this.state.currentItem?.text || '';
-          payload.options = playersLite.map(pl => ({ id: pl.id, label: pl.name }));
-          payload.hasActed = !!this.state.votes[pid];
-        } else if (ph === 'POLL_VOTE') {
-          payload.prompt = this.state.currentItem?.text || '';
-          payload.options = [
-            { id: 'A', label: this.state.currentItem?.optA || 'Sim' },
-            { id: 'B', label: this.state.currentItem?.optB || 'Não' }
-          ];
-          payload.hasActed = !!this.state.votes[pid];
-        } else if (ph === 'CONFESSION_WRITE') {
-          payload.prompt = this.state.currentItem?.text || '';
-          payload.hasActed = !!this.state.submissions[pid];
-        } else if (ph === 'CONFESSION_VOTE') {
-          const cur = this.state.confessionsList[this.state.confessionIdx];
-          payload.prompt = `Quem disse: “${cur?.text || ''}”?`;
-          payload.options = playersLite.map(pl => ({ id: pl.id, label: pl.name }));
-          payload.hasActed = !!this.state.votes[pid];
-        } else if (ph === 'WORD_WRITE') {
-          payload.prompt = this.state.currentItem?.renderedText || '';
-          payload.hasActed = !!this.state.submissions[pid];
-        } else if (ph === 'WORD_VOTE') {
-          payload.prompt = this.state.currentItem?.renderedText || '';
-          payload.options = Object.entries(this.state.submissions).map(([authorId, txt]) => ({ id: authorId, label: `“${txt}”` }));
-          payload.hasActed = !!this.state.votes[pid];
-        } else if (ph === 'DRAW_CREATE') {
-          payload.prompt = this.state.currentItem?.renderedText || '';
-          payload.baseImg = this.state.currentItem?.baseImg || null;
-          payload.hasActed = !!this.state.submissions[pid];
-        } else if (ph === 'DRAW_VOTE') {
-          payload.prompt = 'Vote no melhor desenho!';
-          payload.options = Object.keys(this.state.submissions).map((authorId, idx) => ({ id: authorId, label: `🎨 Obra #${idx + 1}` }));
-          payload.hasActed = !!this.state.votes[pid];
-        } else if (ph === 'PHOTO_CAPTURE') {
-          payload.prompt = this.state.currentItem?.text || '';
-          payload.hasActed = !!this.state.submissions[pid];
-        } else if (ph === 'PHOTO_VOTE') {
-          payload.prompt = 'Vote na melhor careta!';
-          payload.options = Object.keys(this.state.submissions).map(authorId => ({ id: authorId, label: `📸 ${this.players[authorId]?.name || 'Foto'}` }));
-          payload.hasActed = !!this.state.votes[pid];
-        } else if (ph === 'FINALE_STAGE1') {
-          const f = this.state.finaleData[pid];
-          payload.prompt = `Transforme-se em: ${f?.prompt || ''}`;
-          payload.baseImg = f?.stage1Img || p.avatarImg;
-          payload.hasActed = !!this.state.submissions[pid];
-        } else if (ph === 'FINALE_STAGE2') {
-          const targetId = this.state.finaleAssignments[pid];
-          const f = this.state.finaleData[targetId];
-          payload.prompt = `Finalize o desenho: ${f?.prompt || ''}`;
-          payload.baseImg = f?.stage1Img || null;
-          payload.hasActed = !!this.state.submissions[pid];
-        } else if (ph === 'FINALE_VOTE') {
-          payload.prompt = 'Vote na obra mais lendária do Grand Finale!';
-          payload.options = Object.values(this.state.finaleData).map(f => ({ id: f.ownerId, label: `🏆 ${f.prompt}` }));
-          payload.hasActed = !!this.state.votes[pid];
-        }
-
-        this.sendToPlayer(pid, payload);
-      },
-
-      /* --- AÇÕES AUTOMÁTICAS DOS BOTS --- */
-      triggerBots() {
-        const bots = Object.values(this.players).filter(p => p.isBot);
-        if (!bots.length) return;
-        const ph = this.state.phase;
-
-        bots.forEach((bot, i) => {
-          const delay = 1100 + i * 650 + Math.random() * 800;
-          setTimeout(async () => {
-            if (this.state.phase !== ph) return;
-            const pids = Object.keys(this.players);
-
-            if (ph === 'WHO_VOTE' || ph === 'CONFESSION_VOTE') {
-              const choice = pids[Math.floor(Math.random() * pids.length)];
-              this.registerVote(bot.id, choice, bot.jokers > 0 && Math.random() < 0.25);
-            } else if (ph === 'POLL_VOTE') {
-              this.registerVote(bot.id, Math.random() < 0.5 ? 'A' : 'B', bot.jokers > 0 && Math.random() < 0.2);
-            } else if (ph === 'CONFESSION_WRITE') {
-              const txt = BOT_CONFESSIONS[Math.floor(Math.random() * BOT_CONFESSIONS.length)];
-              this.registerSubmission(bot.id, txt);
-            } else if (ph === 'WORD_WRITE') {
-              const txt = BOT_WORD_ANSWERS[Math.floor(Math.random() * BOT_WORD_ANSWERS.length)];
-              this.registerSubmission(bot.id, txt);
-            } else if (ph === 'WORD_VOTE' || ph === 'DRAW_VOTE' || ph === 'PHOTO_VOTE') {
-              const opts = Object.keys(this.state.submissions);
-              if (opts.length) this.registerVote(bot.id, opts[Math.floor(Math.random() * opts.length)], false);
-            } else if (ph === 'DRAW_CREATE') {
-              const img = await AvatarEngine.generateBotDrawing(this.state.currentItem?.baseImg || bot.avatarImg, 2);
-              if (this.state.phase === ph) this.registerSubmission(bot.id, img);
-            } else if (ph === 'PHOTO_CAPTURE') {
-              this.registerSubmission(bot.id, AvatarEngine.generateBotCareta(bot.name));
-            } else if (ph === 'FINALE_STAGE1') {
-              const img = await AvatarEngine.generateBotDrawing(this.state.finaleData[bot.id]?.stage1Img || bot.avatarImg, 1);
-              if (this.state.phase === ph) this.registerSubmission(bot.id, img);
-            } else if (ph === 'FINALE_STAGE2') {
-              const tid = this.state.finaleAssignments[bot.id];
-              const base = this.state.finaleData[tid]?.stage1Img || bot.avatarImg;
-              const img = await AvatarEngine.generateBotDrawing(base, 2);
-              if (this.state.phase === ph) this.registerSubmission(bot.id, img);
-            } else if (ph === 'FINALE_VOTE') {
-              const opts = Object.keys(this.state.finaleData);
-              if (opts.length) this.registerVote(bot.id, opts[Math.floor(Math.random() * opts.length)], false);
-            }
-          }, delay);
-        });
-      }
-    };
-
-    /* =========================================================================
-       7. CLIENT UI (CONTROLE NO CELULAR)
-       ========================================================================= */
-    const ClientUI = {
-      peer: null,
-      conn: null,
-      usingLocal: false,
-      roomCode: '',
-      playerId: '',
-      playerName: '',
-      avatarImg: '',
-      jokerArmed: false,
-      retryCount: 0,
-      pingInterval: null,
-      camStream: null,
-      lastState: null,
-
-      // Estado do canvas de desenho
-      drawColor: '#F43F5E',
-      drawSize: 8,
-      drawHistory: [],
-      drawSticker: null,
-
-      loadProfile() {
         try {
           const raw = localStorage.getItem(PROFILE_KEY);
           if (raw) return JSON.parse(raw);
@@ -2410,48 +936,54 @@
             <button onclick="ClientUI.connect()" id="btn-join-go" class="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:brightness-110 text-slate-950 font-display text-xl font-black shadow-xl active:scale-95 transition">
               🚀 ENTRAR NA SALA
             </button>
-
-            <button onclick="ClientUI.backToLanding()" class="w-full py-2 text-xs text-slate-400 hover:text-white">← Voltar ao início</button>
           </div>
         `;
       },
 
-      backToLanding() {
-        this.stopCamera();
-        clearInterval(this.pingInterval);
-        NetworkLayer.closeLocalChannel();
-        if (this.peer) { try { this.peer.destroy(); } catch (e) {} }
-        switchView('view-landing');
+      toggleJoinCamera() {
+        const vid = document.getElementById('join-cam-video');
+        const img = document.getElementById('join-avatar-preview');
+        const snap = document.getElementById('btn-join-snap');
+        if (!vid || !img || !snap) return;
+
+        if (this.camStream) {
+          this.stopCamera();
+          vid.classList.add('hidden');
+          img.classList.remove('hidden');
+          snap.classList.add('hidden');
+          return;
+        }
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast('Câmera indisponível neste navegador. Use o Avatar Aleatório!', 'warn');
+          return;
+        }
+
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 320, height: 320 }, audio: false })
+          .then((stream) => {
+            this.camStream = stream;
+            vid.srcObject = stream;
+            vid.classList.remove('hidden');
+            img.classList.add('hidden');
+            snap.classList.remove('hidden');
+          })
+          .catch(() => {
+            showToast('Permissão de câmera negada. Use o Avatar Aleatório!', 'warn');
+          });
       },
 
       generateRandomAvatar() {
         this.stopCamera();
-        const nameVal = document.getElementById('inp-name')?.value || ('Natal' + Math.random());
-        this.avatarImg = AvatarEngine.generateFunAvatar(nameVal + Math.random());
-        const img = document.getElementById('join-avatar-preview');
+        const name = document.getElementById('inp-name')?.value.trim() || this.playerName || 'Natal';
+        const faces = ['🎅', '🤶', '😈', '🤡', '🍺', '🦌', '👽', '🦊', '👑', '🔥', '🦄', '🥂'];
+        const em = faces[Math.floor(Math.random() * faces.length)];
+        this.avatarImg = AvatarEngine.generateFunAvatar(name + Math.random(), em);
+        const prev = document.getElementById('join-avatar-preview');
         const vid = document.getElementById('join-cam-video');
+        if (prev) { prev.src = this.avatarImg; prev.classList.remove('hidden'); }
         if (vid) vid.classList.add('hidden');
-        if (img) { img.src = this.avatarImg; img.classList.remove('hidden'); }
         document.getElementById('btn-join-snap')?.classList.add('hidden');
-      },
-
-      async toggleJoinCamera() {
-        const vid = document.getElementById('join-cam-video');
-        const img = document.getElementById('join-avatar-preview');
-        const snap = document.getElementById('btn-join-snap');
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          showToast('Câmera indisponível neste navegador (precisa de HTTPS). Use o Avatar Aleatório!', 'warn');
-          return;
-        }
-        try {
-          this.camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 320, height: 320 }, audio: false });
-          vid.srcObject = this.camStream;
-          vid.classList.remove('hidden');
-          img.classList.add('hidden');
-          snap.classList.remove('hidden');
-        } catch (e) {
-          showToast('Permissão de câmera negada. Use o Avatar Aleatório!', 'warn');
-        }
+        AudioEngine.playVote();
       },
 
       captureJoinSelfie() {
@@ -2520,6 +1052,33 @@
           payload: { type: 'JOIN', playerId: this.playerId, name: this.playerName, avatarImg: this.avatarImg }
         });
 
+        // 1b. Tenta MQTT WSS (funciona em TV + celular onde WebRTC falha)
+        NetworkLayer.openMqttChannel(
+          this.roomCode,
+          (env) => {
+            const p = env && env.payload;
+            if (!p) return;
+            if (p.type === 'JOINED' && p.player && p.player.id === this.playerId) {
+              this.transportMode = 'mqtt';
+              joined = true;
+              this.startKeepalive();
+              this.handleHostMsg(p);
+            } else if (p.type === 'STATE' || p.type === 'KICKED' || p.type === 'PONG') {
+              if (this.transportMode === 'mqtt' || joined) {
+                this.handleHostMsg(p);
+              }
+            }
+          },
+          () => {
+            NetworkLayer.sendMqtt('host', {
+              type: 'JOIN',
+              playerId: this.playerId,
+              name: this.playerName,
+              avatarImg: this.avatarImg
+            });
+          }
+        );
+
         // 2. Conecta via PeerJS WebRTC (para celulares reais)
         setTimeout(() => {
           if (joined) return;
@@ -2572,6 +1131,8 @@
         payload.playerId = this.playerId;
         if (this.usingLocal) {
           NetworkLayer.sendLocal({ to: 'HOST', payload });
+        } else if (this.transportMode === 'mqtt') {
+          NetworkLayer.sendMqtt('host', payload);
         } else if (this.conn && this.conn.open) {
           try { this.conn.send(payload); } catch (e) {}
         }
