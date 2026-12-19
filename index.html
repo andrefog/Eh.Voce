@@ -1778,8 +1778,8 @@
         `;
         this.updateLiveCounterUI();
         this.broadcastState();
-        this.scheduleBots();
         this.startCountdown(25, () => this.evaluateConsensusVotes('who'));
+        this.scheduleBots();
       },
 
       /* ---------- MODO 2: POLÊMICA A vs B ---------- */
@@ -1820,8 +1820,8 @@
         `;
         this.updateLiveCounterUI();
         this.broadcastState();
-        this.scheduleBots();
         this.startCountdown(20, () => this.evaluateConsensusVotes('poll'));
+        this.scheduleBots();
       },
 
       /* ---------- MODO 3: CONFISSÃO SECRETA ---------- */
@@ -1852,8 +1852,8 @@
         `;
         this.updateLiveCounterUI();
         this.broadcastState();
-        this.scheduleBots();
         this.startCountdown(40, () => this.startConfessionVote());
+        this.scheduleBots();
       },
 
       startConfessionVote() {
@@ -1899,8 +1899,8 @@
         AudioEngine.playReveal();
         this.updateLiveCounterUI();
         this.broadcastState();
-        this.scheduleBots();
         this.startCountdown(25, () => this.evaluateConfessionReveal());
+        this.scheduleBots();
       },
 
       evaluateConfessionReveal() {
@@ -1992,8 +1992,8 @@
         `;
         this.updateLiveCounterUI();
         this.broadcastState();
-        this.scheduleBots();
         this.startCountdown(35, () => this.startWordVote());
+        this.scheduleBots();
       },
 
       startWordVote() {
@@ -2040,8 +2040,8 @@
         AudioEngine.playReveal();
         this.updateLiveCounterUI();
         this.broadcastState();
-        this.scheduleBots();
         this.startCountdown(25, () => this.evaluateConsensusVotes('word'));
+        this.scheduleBots();
       },
 
       /* ---------- MODO 5: DESENHO LIVRE (FOLHA LIMPA) ---------- */
@@ -2076,8 +2076,8 @@
         `;
         this.updateLiveCounterUI();
         this.broadcastState();
-        this.scheduleBots();
         this.startCountdown(45, () => this.startGalleryVote('DRAW_VOTE', '🎨 VOTE NO MELHOR DESENHO', 'Obra'));
+        this.scheduleBots();
       },
 
       /* ---------- MODO 6: DESAFIO DE CARETA ---------- */
@@ -2108,8 +2108,8 @@
         `;
         this.updateLiveCounterUI();
         this.broadcastState();
-        this.scheduleBots();
         this.startCountdown(35, () => this.startGalleryVote('PHOTO_VOTE', '📸 VOTE NA MELHOR CARETA', 'Careta'));
+        this.scheduleBots();
       },
 
       /* ---------- MODO 7: GRAND FINALE — PASSA O DESENHO ---------- */
@@ -2173,7 +2173,6 @@
         `;
         this.updateLiveCounterUI();
         this.broadcastState();
-        this.scheduleBots();
         this.startCountdown(stage === 1 ? 30 : 25, () => {
           Object.entries(this.state.submissions).forEach(([pid, d]) => {
             const wid = this.state.finaleAssignments[pid];
@@ -2188,6 +2187,7 @@
             this.startFinaleVote();
           }
         });
+        this.scheduleBots();
       },
 
       startFinaleVote() {
@@ -2273,8 +2273,8 @@
         AudioEngine.playReveal();
         this.updateLiveCounterUI();
         this.broadcastState();
-        this.scheduleBots();
         this.startCountdown(seconds, onEnd);
+        this.scheduleBots();
       },
 
       /* ---------- AVALIAÇÃO: CONSENSO / MAIORIA / ANARQUIA ---------- */
