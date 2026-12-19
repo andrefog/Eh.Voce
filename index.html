@@ -92,6 +92,18 @@
     #draw-canvas { touch-action: none; }
     #qrcode img, #qrcode canvas { margin: 0 auto; border-radius: 12px; }
 
+    /* Travamento responsivo na TV e no celular durante as rodadas (zero scroll) */
+    body.viewport-lock {
+      height: 100dvh;
+      max-height: 100dvh;
+      overflow: hidden;
+    }
+    .viewport-fit {
+      height: 100dvh !important;
+      max-height: 100dvh !important;
+      overflow: hidden !important;
+    }
+
     ::-webkit-scrollbar { width: 7px; height: 7px; }
     ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
     ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 999px; }
@@ -164,58 +176,58 @@
 
     <!-- ==================== 2. TELA DO HOST (TV) ==================== -->
     <section id="view-host" class="hidden flex-1 flex flex-col">
-      <header class="glass border-b border-white/10 px-4 sm:px-8 py-3 flex items-center justify-between gap-3 sticky top-0 z-30">
+      <header class="glass border-b border-white/10 px-4 sm:px-6 py-2 flex items-center justify-between gap-3 sticky top-0 z-30 shrink-0">
         <div class="flex items-center gap-3">
-          <span class="text-2xl">🎄</span>
+          <span class="text-xl sm:text-2xl">🎄</span>
           <div>
-            <div class="font-display font-black text-lg sm:text-xl leading-none bg-gradient-to-r from-amber-300 to-rose-400 bg-clip-text text-transparent">É VOCÊ!</div>
-            <div class="text-xs text-slate-400">Sala: <span id="host-header-code" class="font-mono font-bold text-amber-300 text-sm tracking-widest">----</span></div>
+            <div class="font-display font-black text-base sm:text-lg leading-none bg-gradient-to-r from-amber-300 to-rose-400 bg-clip-text text-transparent">É VOCÊ!</div>
+            <div class="text-[11px] text-slate-400">Sala: <span id="host-header-code" class="font-mono font-bold text-amber-300 text-xs sm:text-sm tracking-widest">----</span></div>
           </div>
         </div>
 
-        <div id="host-header-status" class="hidden md:flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/5 border border-white/10 text-sm font-semibold text-slate-200">
+        <div id="host-header-status" class="hidden md:flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/5 border border-white/10 text-xs sm:text-sm font-semibold text-slate-200">
           Lobby
         </div>
 
         <div class="flex items-center gap-2">
-          <button onclick="HostEngine.openPlayersModal()" id="btn-host-players" title="Gerenciar Jogadores" class="hidden px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs sm:text-sm font-bold transition items-center gap-1.5">👥 Jogadores</button>
-          <button onclick="AudioEngine.toggleMute()" id="btn-mute" title="Som" class="p-2.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-lg transition">🔊</button>
-          <button onclick="QuestionEditor.open()" title="Editar Perguntas" class="p-2.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-lg transition">✏️</button>
-          <button onclick="HostEngine.confirmExit()" class="px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/40 border border-rose-500/30 text-rose-200 text-sm font-bold transition">Sair</button>
+          <button onclick="HostEngine.openPlayersModal()" id="btn-host-players" title="Gerenciar Jogadores" class="hidden px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs sm:text-sm font-bold transition items-center gap-1.5">👥 Jogadores</button>
+          <button onclick="AudioEngine.toggleMute()" id="btn-mute" title="Som" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-base transition">🔊</button>
+          <button onclick="QuestionEditor.open()" title="Editar Perguntas" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-base transition">✏️</button>
+          <button onclick="HostEngine.confirmExit()" class="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/40 border border-rose-500/30 text-rose-200 text-xs sm:text-sm font-bold transition">Sair</button>
         </div>
       </header>
 
       <!-- Barra de Progresso do Timer (TV) -->
-      <div id="host-timer-bar-wrap" class="hidden w-full h-2 bg-slate-900">
+      <div id="host-timer-bar-wrap" class="hidden w-full h-1.5 bg-slate-900 shrink-0">
         <div id="host-timer-bar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-all duration-1000" style="width:100%"></div>
       </div>
 
-      <main id="host-main" class="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 max-w-7xl w-full mx-auto"></main>
+      <main id="host-main" class="flex-1 min-h-0 flex flex-col items-center justify-center p-3 sm:p-4 max-w-7xl w-full mx-auto"></main>
     </section>
 
     <!-- ==================== 3. TELA DO CLIENTE (CELULAR) ==================== -->
-    <section id="view-client" class="hidden flex-1 flex flex-col max-w-lg w-full mx-auto p-3 sm:p-4">
-      <header class="glass rounded-2xl px-3.5 py-2.5 mb-3 flex items-center justify-between">
+    <section id="view-client" class="hidden flex-1 flex flex-col max-w-lg w-full mx-auto p-2.5 sm:p-3.5">
+      <header class="glass rounded-2xl px-3 py-2 mb-2.5 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-2.5 min-w-0">
-          <img id="client-my-avatar-img" src="" alt="Avatar" class="w-10 h-10 rounded-full object-cover border-2 border-amber-400 bg-slate-800 hidden" />
-          <span id="client-my-avatar-fallback" class="text-2xl">🎅</span>
+          <img id="client-my-avatar-img" src="" alt="Avatar" class="w-9 h-9 rounded-full object-cover border-2 border-amber-400 bg-slate-800 hidden" />
+          <span id="client-my-avatar-fallback" class="text-xl">🎅</span>
           <div class="min-w-0">
             <div id="client-my-name" class="font-bold text-white text-sm leading-tight truncate">Jogador</div>
             <div class="text-[11px] text-slate-400">Sala <span id="client-room-badge" class="font-mono text-amber-300 font-bold">----</span></div>
           </div>
         </div>
-        <div class="flex items-center gap-2.5 shrink-0">
+        <div class="flex items-center gap-2 shrink-0">
           <div class="text-right">
-            <div class="text-[10px] text-slate-400 uppercase">Pontos</div>
-            <div id="client-my-score" class="font-display font-extrabold text-amber-300 text-lg leading-none">0</div>
+            <div class="text-[10px] text-slate-400 uppercase leading-none">Pontos</div>
+            <div id="client-my-score" class="font-display font-extrabold text-amber-300 text-base leading-tight">0</div>
           </div>
-          <div class="px-2.5 py-1 rounded-xl bg-amber-500/20 border border-amber-400/30 text-amber-300 text-xs font-bold flex items-center gap-1" title="Cartas Coringa 2x">
+          <div class="px-2 py-1 rounded-xl bg-amber-500/20 border border-amber-400/30 text-amber-300 text-xs font-bold flex items-center gap-1" title="Cartas Coringa 2x">
             <span>🃏</span><span id="client-my-jokers">2</span>
           </div>
         </div>
       </header>
 
-      <main id="client-main" class="flex-1 flex flex-col justify-center"></main>
+      <main id="client-main" class="flex-1 min-h-0 flex flex-col justify-center"></main>
     </section>
 
   </div>
@@ -418,57 +430,68 @@
           el.classList.remove('hidden');
         } else {
           el.classList.add('hidden');
+          el.classList.remove('viewport-fit');
         }
       });
+      if (viewId === 'view-landing') {
+        document.body.classList.remove('viewport-lock');
+      }
     }
 
-    function showToast(message, type = 'info') {
+    function setViewportFit(viewId, locked) {
+      const el = document.getElementById(viewId);
+      if (locked) {
+        document.body.classList.add('viewport-lock');
+        if (el) el.classList.add('viewport-fit');
+      } else {
+        document.body.classList.remove('viewport-lock');
+        if (el) el.classList.remove('viewport-fit');
+      }
+    }
+
+    function showToast(msg, type = 'info') {
       const container = document.getElementById('toast-container');
       if (!container) return;
-      const styles = {
-        success: 'bg-emerald-600/95 border-emerald-300/40 text-white',
-        warn: 'bg-amber-500/95 border-amber-200/50 text-slate-950',
-        error: 'bg-rose-600/95 border-rose-300/40 text-white',
-        info: 'bg-slate-800/95 border-white/20 text-white'
+      const colors = {
+        info: 'bg-slate-800/95 border-sky-400/50 text-sky-100',
+        success: 'bg-emerald-900/95 border-emerald-400/60 text-emerald-100',
+        warn: 'bg-amber-900/95 border-amber-400/60 text-amber-100',
+        error: 'bg-rose-900/95 border-rose-400/60 text-rose-100'
       };
       const el = document.createElement('div');
-      el.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-xl text-sm font-bold animate-pop ${styles[type] || styles.info}`;
-      el.textContent = message;
+      el.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-xl text-sm font-bold animate-pop ${colors[type] || colors.info}`;
+      el.textContent = msg;
       container.appendChild(el);
       setTimeout(() => {
-        el.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
+        el.style.transition = 'opacity 0.3s ease';
         el.style.opacity = '0';
-        el.style.transform = 'translateY(-8px)';
         setTimeout(() => el.remove(), 320);
       }, 3200);
     }
 
-    let _confirmOkHandler = null;
     function showConfirm(title, message, onOk) {
       const modal = document.getElementById('confirm-modal');
       const titleEl = document.getElementById('confirm-title');
       const msgEl = document.getElementById('confirm-message');
-      const okBtn = document.getElementById('confirm-ok');
-      const cancelBtn = document.getElementById('confirm-cancel');
-      if (!modal) {
-        if (typeof onOk === 'function') onOk();
-        return;
-      }
+      const btnCancel = document.getElementById('confirm-cancel');
+      const btnOk = document.getElementById('confirm-ok');
+      if (!modal) return;
       titleEl.textContent = title || 'Confirmar';
       msgEl.textContent = message || '';
-      _confirmOkHandler = onOk;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
 
       const close = () => {
         modal.classList.add('hidden');
         modal.classList.remove('flex');
+        btnCancel.onclick = null;
+        btnOk.onclick = null;
       };
-      cancelBtn.onclick = close;
-      okBtn.onclick = () => {
+      btnCancel.onclick = close;
+      btnOk.onclick = () => {
         close();
-        if (typeof _confirmOkHandler === 'function') _confirmOkHandler();
+        if (typeof onOk === 'function') onOk();
       };
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
     }
 
     let snowEnabled = true;
@@ -477,16 +500,16 @@
       if (!container) return;
       container.innerHTML = '';
       if (!snowEnabled) return;
-      const flakes = ['❄️', '❅', '❆', '•'];
-      for (let i = 0; i < 26; i++) {
-        const span = document.createElement('span');
-        span.className = 'snowflake';
-        span.textContent = flakes[i % flakes.length];
-        span.style.left = Math.random() * 100 + 'vw';
-        span.style.fontSize = (10 + Math.random() * 14) + 'px';
-        span.style.animationDuration = (7 + Math.random() * 10) + 's';
-        span.style.animationDelay = (-Math.random() * 12) + 's';
-        container.appendChild(span);
+      const glyphs = ['❄', '❅', '❆', '•'];
+      for (let i = 0; i < 28; i++) {
+        const flake = document.createElement('div');
+        flake.className = 'snowflake';
+        flake.textContent = glyphs[i % glyphs.length];
+        flake.style.left = Math.random() * 100 + 'vw';
+        flake.style.fontSize = (10 + Math.random() * 14) + 'px';
+        flake.style.animationDuration = (7 + Math.random() * 10) + 's';
+        flake.style.animationDelay = (-Math.random() * 12) + 's';
+        container.appendChild(flake);
       }
     }
 
@@ -498,22 +521,20 @@
     }
 
     /* =========================================================================
-       3. AUDIO ENGINE (SINTETIZADOR WEB AUDIO API — ZERO URLS EXTERNAS)
+       3. AUDIO ENGINE (WEB AUDIO API — SEM URLS EXTERNAS)
        ========================================================================= */
     const AudioEngine = {
       ctx: null,
       muted: false,
 
       ensure() {
-        try {
-          if (!this.ctx) {
-            const AC = window.AudioContext || window.webkitAudioContext;
-            if (AC) this.ctx = new AC();
-          }
-          if (this.ctx && this.ctx.state === 'suspended') {
-            this.ctx.resume().catch(() => {});
-          }
-        } catch (e) {}
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
       },
 
       toggleMute() {
@@ -760,49 +781,59 @@
         }
       },
 
-      async generateBotDrawing(baseImgUrl, extraStickers = 3) {
+      async generateBotDrawing(prevDrawingUrl = null, extraStickers = 3) {
         const c = document.createElement('canvas');
         c.width = this.DRAW_W; c.height = this.DRAW_H;
         const ctx = c.getContext('2d');
-        ctx.fillStyle = '#1E293B';
+
+        // Quadro branco limpo (sem foto atrapalhando o fundo)
+        ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(0, 0, this.DRAW_W, this.DRAW_H);
+        ctx.fillStyle = '#E2E8F0';
+        for (let gx = 20; gx < this.DRAW_W; gx += 24) {
+          for (let gy = 20; gy < this.DRAW_H; gy += 24) {
+            ctx.fillRect(gx, gy, 2, 2);
+          }
+        }
 
-        await new Promise((resolve) => {
-          const img = new Image();
-          img.onload = () => {
-            const x = (this.DRAW_W - 320) / 2;
-            ctx.drawImage(img, x, 20, 320, 320);
-            resolve();
-          };
-          img.onerror = () => resolve();
-          img.src = baseImgUrl;
-        });
+        // Apenas no Grand Finale Etapa 2 desenha por cima do desenho da Etapa 1
+        if (prevDrawingUrl) {
+          await new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+              ctx.drawImage(img, 0, 0, this.DRAW_W, this.DRAW_H);
+              resolve();
+            };
+            img.onerror = () => resolve();
+            img.src = prevDrawingUrl;
+          });
+        }
 
-        const colors = ['#F43F5E', '#FACC15', '#34D399', '#38BDF8', '#A855F7', '#FFFFFF'];
+        const colors = ['#E11D48', '#2563EB', '#059669', '#D97706', '#7C3AED', '#0F172A'];
         for (let s = 0; s < 4; s++) {
           ctx.strokeStyle = colors[Math.floor(Math.random() * colors.length)];
-          ctx.lineWidth = 7 + Math.random() * 5;
+          ctx.lineWidth = 6 + Math.random() * 5;
           ctx.lineCap = 'round';
           ctx.lineJoin = 'round';
           ctx.beginPath();
-          let x = 90 + Math.random() * 300;
-          let y = 45 + Math.random() * 270;
+          let x = 70 + Math.random() * 340;
+          let y = 50 + Math.random() * 260;
           ctx.moveTo(x, y);
           for (let p = 0; p < 5; p++) {
-            x += (Math.random() - 0.5) * 95;
+            x += (Math.random() - 0.5) * 100;
             y += (Math.random() - 0.5) * 85;
             ctx.lineTo(x, y);
           }
           ctx.stroke();
         }
         const stickers = ['🎅', '💩', '❤️', '🔥', '👑', '🍺', '👓', '😈'];
-        ctx.font = '56px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+        ctx.font = '52px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         for (let i = 0; i < extraStickers; i++) {
-          ctx.fillText(stickers[Math.floor(Math.random() * stickers.length)], 95 + Math.random() * 290, 70 + Math.random() * 220);
+          ctx.fillText(stickers[Math.floor(Math.random() * stickers.length)], 85 + Math.random() * 310, 65 + Math.random() * 230);
         }
-        return c.toDataURL('image/jpeg', 0.62);
+        return c.toDataURL('image/jpeg', 0.65);
       },
 
       generateBotCareta(botName) {
@@ -1015,6 +1046,8 @@
       },
 
       renderLobby(isReady = false) {
+        // No Lobby deixamos o scroll livre caso a tela seja pequena para configurar a sala
+        setViewportFit('view-host', false);
         const playerList = Object.values(this.players || {});
         const joinUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(this.roomCode)}`;
         const main = document.getElementById('host-main');
@@ -1276,17 +1309,26 @@
         let prompt = this.state.currentPrompt || '';
         let baseImg = this.state.currentBaseImg || null;
         let options = this.state.currentOptions || [];
+        let targetInfo = null;
 
-        // No Grand Finale, cada jogador recebe a foto/prompt da sua tarefa específica
+        if (this.state.phase === 'DRAW_SUBMIT' && this.state.targetPlayerId && this.players[this.state.targetPlayerId]) {
+          const tp = this.players[this.state.targetPlayerId];
+          targetInfo = { name: tp.name, avatarImg: tp.avatarImg };
+          baseImg = null; // Desenho sempre em folha limpa!
+        }
+
+        // No Grand Finale, Etapa 1 é folha limpa e Etapa 2 recebe o desenho da Etapa 1
         if (this.state.phase === 'FINALE_DRAW') {
           const workId = this.state.finaleAssignments[pid];
           const work = this.state.finaleWorks[workId];
           if (work) {
-            const targetName = this.players[work.targetId]?.name || 'Amigo';
+            const tp = this.players[work.targetId];
+            const targetName = tp?.name || 'Amigo';
+            if (tp) targetInfo = { name: tp.name, avatarImg: tp.avatarImg };
             prompt = this.state.finaleStage === 1
-              ? `ETAPA 1/2: Transforme ${targetName} em "${work.prompt}"!`
-              : `ETAPA 2/2 (SABOTAGEM!): Continue/finalize ${targetName} como "${work.prompt}"!`;
-            baseImg = work.currentImg;
+              ? `ETAPA 1/2: Desenhe ${targetName} como "${work.prompt}"!`
+              : `ETAPA 2/2 (SABOTAGEM!): Termine o desenho de ${targetName} como "${work.prompt}"!`;
+            baseImg = this.state.finaleStage === 2 ? work.currentImg : null;
           }
         }
 
@@ -1301,6 +1343,7 @@
           prompt,
           options,
           baseImg,
+          targetInfo,
           hasActed,
           canJoker: this.isVotingPhase() && (p.jokers ?? 0) > 0,
           timer: this.state.timer,
@@ -1453,16 +1496,16 @@
         const count = players.filter(p => Boolean(actedMap[p.id])).length;
 
         el.innerHTML = `
-          <div class="text-xs uppercase tracking-wider text-slate-400 font-bold mb-2">
-            ${isVote ? 'Votos recebidos' : 'Envios recebidos'}: <span class="text-emerald-300 text-sm">${count} / ${players.length}</span>
-          </div>
-          <div class="flex flex-wrap justify-center gap-2">
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <span class="text-[11px] uppercase tracking-wider text-slate-400 font-bold mr-1">
+              ${isVote ? 'Votos' : 'Envios'}: <b class="text-emerald-300 text-xs">${count}/${players.length}</b>
+            </span>
             ${players.map(p => {
               const done = Boolean(actedMap[p.id]);
               return `
-                <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-bold transition ${done ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200' : 'bg-white/5 border-white/10 text-slate-400'}">
-                  <img src="${esc(p.avatarImg)}" class="w-6 h-6 rounded-full object-cover" />
-                  <span>${esc(p.name)}</span>
+                <div class="flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] font-bold transition ${done ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200' : 'bg-white/5 border-white/10 text-slate-400'}">
+                  <img src="${esc(p.avatarImg)}" class="w-5 h-5 rounded-full object-cover" />
+                  <span class="max-w-[90px] truncate">${esc(p.name)}</span>
                   <span>${done ? '✅' : '⏳'}</span>
                 </div>
               `;
@@ -1539,11 +1582,11 @@
 
       renderAutoFooter(label = 'Próxima Rodada ➡️') {
         return `
-          <div class="flex flex-wrap items-center justify-center gap-3 pt-4">
-            <button id="btn-auto-pause" onclick="HostEngine.toggleAutoPause()" class="px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm transition">
+          <div class="flex flex-wrap items-center justify-center gap-2.5 pt-2 shrink-0">
+            <button id="btn-auto-pause" onclick="HostEngine.toggleAutoPause()" class="px-4 py-2 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs sm:text-sm transition">
               ⏸️ Pausar
             </button>
-            <button id="btn-auto-next" data-label="${esc(label)}" onclick="HostEngine.triggerAutoNow()" class="px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950 font-display font-black text-base shadow-lg hover:brightness-110 transition">
+            <button id="btn-auto-next" data-label="${esc(label)}" onclick="HostEngine.triggerAutoNow()" class="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950 font-display font-black text-sm sm:text-base shadow-lg hover:brightness-110 transition">
               ${esc(label)}
             </button>
           </div>
@@ -1572,7 +1615,7 @@
               const txt = BOT_WORD_ANSWERS[Math.floor(Math.random() * BOT_WORD_ANSWERS.length)];
               this.handleIncoming({ type: 'SUBMIT', playerId: bot.id, data: { text: txt } }, false, 'bot');
             } else if (this.state.phase === 'DRAW_SUBMIT') {
-              const img = await AvatarEngine.generateBotDrawing(this.state.currentBaseImg || bot.avatarImg, 2);
+              const img = await AvatarEngine.generateBotDrawing(null, 2);
               this.handleIncoming({ type: 'SUBMIT', playerId: bot.id, data: { image: img } }, false, 'bot');
             } else if (this.state.phase === 'PHOTO_SUBMIT') {
               const img = AvatarEngine.generateBotCareta(bot.name);
@@ -1580,7 +1623,8 @@
             } else if (this.state.phase === 'FINALE_DRAW') {
               const workId = this.state.finaleAssignments[bot.id];
               const work = this.state.finaleWorks[workId];
-              const img = await AvatarEngine.generateBotDrawing(work ? work.currentImg : bot.avatarImg, 2);
+              const prevImg = this.state.finaleStage === 2 && work ? work.currentImg : null;
+              const img = await AvatarEngine.generateBotDrawing(prevImg, 2);
               this.handleIncoming({ type: 'SUBMIT', playerId: bot.id, data: { image: img } }, false, 'bot');
             }
           }, delay);
@@ -1643,6 +1687,8 @@
           this.showPodium();
           return;
         }
+        // Durante todas as rodadas a TV trava exatamente em 100dvh sem scroll
+        setViewportFit('view-host', true);
         const mode = this.state.roundQueue[this.state.roundNumber];
         this.state.roundNumber += 1;
         this.state.currentMode = mode;
@@ -1662,7 +1708,7 @@
           poll: '⚡ Polêmica da Ceia',
           confession: '🤫 Confissão Secreta',
           word: '💬 Na Berlinda!',
-          draw: '🎨 Desenho na Foto',
+          draw: '🎨 Desenho Livre',
           photo: '📸 Desafio de Careta',
           finale: '🏆 GRAND FINALE — Passa o Desenho!'
         };
@@ -1672,14 +1718,14 @@
         this.broadcastState();
 
         document.getElementById('host-main').innerHTML = `
-          <div class="glass rounded-3xl p-8 sm:p-12 max-w-2xl w-full text-center space-y-5 animate-pop border-2 border-white/15">
+          <div class="glass rounded-3xl p-6 sm:p-10 max-w-2xl w-full text-center space-y-4 animate-pop border-2 border-white/15">
             <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r ${theme.color} text-white font-bold text-sm shadow-lg">
               <span>${theme.icon}</span> Cenário: ${esc(theme.name)}
             </div>
             <div class="text-xs uppercase tracking-widest text-slate-400 font-bold">
               Rodada ${this.state.roundNumber} de ${this.state.roundQueue.length} ${mode === 'finale' ? '• PONTOS EM DOBRO!' : ''}
             </div>
-            <h2 class="font-display text-4xl sm:text-5xl font-black text-white">${modeTitles[mode]}</h2>
+            <h2 class="font-display text-3xl sm:text-5xl font-black text-white">${modeTitles[mode]}</h2>
             <p class="text-slate-300 text-sm">Preparem os celulares...</p>
           </div>
         `;
@@ -1704,27 +1750,30 @@
         this.state.currentOptions = players.map(p => ({ id: p.id, label: p.name, playerId: p.id }));
         this.state.votes = {};
 
+        const gridCols = players.length <= 4 ? 'grid-cols-2 sm:grid-cols-4' : (players.length <= 8 ? 'grid-cols-3 sm:grid-cols-4' : 'grid-cols-3 sm:grid-cols-5');
+        const imgSz = players.length > 8 ? 'w-12 h-12 sm:w-14 sm:h-14' : 'w-14 h-14 sm:w-20 sm:h-20';
+
         document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-5xl space-y-5 animate-pop">
-            <div class="glass rounded-3xl p-6 sm:p-8 text-center space-y-4">
-              <div class="flex items-center justify-between gap-2">
+          <div class="w-full h-full max-w-6xl flex flex-col justify-between gap-3 animate-pop min-h-0">
+            <div class="glass rounded-3xl p-4 sm:p-6 text-center flex-1 min-h-0 flex flex-col justify-between gap-3 overflow-hidden">
+              <div class="flex items-center justify-between gap-2 shrink-0">
                 <span class="px-3 py-1 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-200 text-xs font-bold">🎯 QUEM DA SALA?</span>
                 <div class="flex items-center gap-3">
-                  <span id="host-timer-num" class="font-mono text-3xl font-black text-amber-300">25s</span>
+                  <span id="host-timer-num" class="font-mono text-2xl sm:text-3xl font-black text-amber-300">25s</span>
                   <button onclick="HostEngine.skipTimer()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">⏭️ Encerrar</button>
                 </div>
               </div>
-              <h2 class="font-display text-3xl sm:text-5xl font-black text-white leading-tight">${esc(this.state.currentPrompt)}</h2>
-              <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 pt-3">
+              <h2 class="font-display font-black text-white leading-tight shrink-0" style="font-size:clamp(1.5rem, 3.3vw, 3rem)">${esc(this.state.currentPrompt)}</h2>
+              <div class="grid ${gridCols} gap-2.5 sm:gap-3 content-center flex-1 min-h-0">
                 ${players.map(p => `
-                  <div class="p-3 rounded-2xl bg-slate-900/75 border border-white/10 flex flex-col items-center gap-2">
-                    <img src="${esc(p.avatarImg)}" class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border-2 border-amber-400/70 shadow-md" />
-                    <span class="font-bold text-sm text-white truncate w-full">${esc(p.name)}</span>
+                  <div class="p-2.5 rounded-2xl bg-slate-900/75 border border-white/10 flex flex-col items-center justify-center gap-1.5 min-h-0">
+                    <img src="${esc(p.avatarImg)}" class="${imgSz} rounded-2xl object-cover border-2 border-amber-400/70 shadow-md shrink-0" />
+                    <span class="font-bold text-xs sm:text-sm text-white truncate w-full">${esc(p.name)}</span>
                   </div>
                 `).join('')}
               </div>
             </div>
-            <div id="host-live-status" class="glass rounded-2xl p-4 text-center"></div>
+            <div id="host-live-status" class="glass rounded-2xl px-4 py-2.5 text-center shrink-0"></div>
           </div>
         `;
         this.updateLiveCounterUI();
@@ -1747,26 +1796,26 @@
         this.state.votes = {};
 
         document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-5xl space-y-5 animate-pop">
-            <div class="glass rounded-3xl p-6 sm:p-8 text-center space-y-6">
-              <div class="flex items-center justify-between">
+          <div class="w-full h-full max-w-5xl flex flex-col justify-between gap-3 animate-pop min-h-0">
+            <div class="glass rounded-3xl p-5 sm:p-7 text-center flex-1 min-h-0 flex flex-col justify-between gap-4">
+              <div class="flex items-center justify-between shrink-0">
                 <span class="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-bold">⚡ POLÊMICA</span>
                 <div class="flex items-center gap-3">
-                  <span id="host-timer-num" class="font-mono text-3xl font-black text-amber-300">20s</span>
+                  <span id="host-timer-num" class="font-mono text-2xl sm:text-3xl font-black text-amber-300">20s</span>
                   <button onclick="HostEngine.skipTimer()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">⏭️ Encerrar</button>
                 </div>
               </div>
-              <h2 class="font-display text-3xl sm:text-5xl font-black text-white leading-tight">${esc(item.text)}</h2>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div class="p-6 rounded-3xl bg-gradient-to-br from-emerald-600/35 to-teal-700/35 border-2 border-emerald-400/50 font-display text-2xl sm:text-3xl font-black text-emerald-100">
+              <h2 class="font-display font-black text-white leading-tight" style="font-size:clamp(1.6rem, 3.6vw, 3.1rem)">${esc(item.text)}</h2>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1 min-h-0 items-stretch">
+                <div class="p-5 rounded-3xl bg-gradient-to-br from-emerald-600/35 to-teal-700/35 border-2 border-emerald-400/50 font-display text-xl sm:text-3xl font-black text-emerald-100 flex items-center justify-center">
                   🅰️ ${esc(optA)}
                 </div>
-                <div class="p-6 rounded-3xl bg-gradient-to-br from-rose-600/35 to-pink-700/35 border-2 border-rose-400/50 font-display text-2xl sm:text-3xl font-black text-rose-100">
+                <div class="p-5 rounded-3xl bg-gradient-to-br from-rose-600/35 to-pink-700/35 border-2 border-rose-400/50 font-display text-xl sm:text-3xl font-black text-rose-100 flex items-center justify-center">
                   🅱️ ${esc(optB)}
                 </div>
               </div>
             </div>
-            <div id="host-live-status" class="glass rounded-2xl p-4 text-center"></div>
+            <div id="host-live-status" class="glass rounded-2xl px-4 py-2.5 text-center shrink-0"></div>
           </div>
         `;
         this.updateLiveCounterUI();
@@ -1782,19 +1831,23 @@
         this.state.submissions = {};
 
         document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-4xl space-y-5 animate-pop">
-            <div class="glass rounded-3xl p-6 sm:p-9 text-center space-y-4">
-              <div class="flex items-center justify-between">
+          <div class="w-full h-full max-w-4xl flex flex-col justify-between gap-3 animate-pop min-h-0">
+            <div class="glass rounded-3xl p-5 sm:p-8 text-center flex-1 min-h-0 flex flex-col justify-between">
+              <div class="flex items-center justify-between shrink-0">
                 <span class="px-3 py-1 rounded-full bg-purple-500/20 border border-purple-400/40 text-purple-200 text-xs font-bold">🤫 CONFISSÃO SECRETA</span>
                 <div class="flex items-center gap-3">
-                  <span id="host-timer-num" class="font-mono text-3xl font-black text-amber-300">40s</span>
+                  <span id="host-timer-num" class="font-mono text-2xl sm:text-3xl font-black text-amber-300">40s</span>
                   <button onclick="HostEngine.skipTimer()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">⏭️ Encerrar</button>
                 </div>
               </div>
-              <h2 class="font-display text-3xl sm:text-4xl font-black text-white">${esc(this.state.currentPrompt)}</h2>
-              <p class="text-slate-300 text-sm">Escrevam em segredo no celular! Uma confissão será sorteada para a sala adivinhar o autor.</p>
+              <div class="my-auto space-y-3">
+                <div class="text-5xl">🤫📱</div>
+                <h2 class="font-display font-black text-white leading-tight" style="font-size:clamp(1.5rem, 3.2vw, 2.7rem)">${esc(this.state.currentPrompt)}</h2>
+                <p class="text-slate-300 text-sm">Escrevam em segredo no celular! Uma confissão será sorteada para a sala adivinhar o autor.</p>
+              </div>
+              <div></div>
             </div>
-            <div id="host-live-status" class="glass rounded-2xl p-4 text-center"></div>
+            <div id="host-live-status" class="glass rounded-2xl px-4 py-2.5 text-center shrink-0"></div>
           </div>
         `;
         this.updateLiveCounterUI();
@@ -1822,22 +1875,25 @@
         this.state.currentOptions = players.map(p => ({ id: p.id, label: p.name, playerId: p.id }));
 
         document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-5xl space-y-5 animate-pop">
-            <div class="glass rounded-3xl p-6 sm:p-9 text-center space-y-5 border-2 border-purple-400/35">
-              <div class="flex items-center justify-between">
+          <div class="w-full h-full max-w-5xl flex flex-col justify-between gap-3 animate-pop min-h-0">
+            <div class="glass rounded-3xl p-5 sm:p-7 text-center flex-1 min-h-0 flex flex-col justify-between border-2 border-purple-400/35">
+              <div class="flex items-center justify-between shrink-0">
                 <span class="px-3 py-1 rounded-full bg-purple-500/25 text-purple-200 text-xs font-bold">🕵️ QUEM CONFESSOU ISSO?</span>
                 <div class="flex items-center gap-3">
-                  <span id="host-timer-num" class="font-mono text-3xl font-black text-amber-300">25s</span>
+                  <span id="host-timer-num" class="font-mono text-2xl sm:text-3xl font-black text-amber-300">25s</span>
                   <button onclick="HostEngine.skipTimer()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">⏭️ Encerrar</button>
                 </div>
               </div>
-              <div class="text-sm text-purple-300 font-bold uppercase">Sabia que alguém nesta sala confessou que...</div>
-              <blockquote class="font-display text-2xl sm:text-4xl font-black text-amber-200 bg-slate-950/75 p-6 rounded-3xl border border-amber-400/30">
-                “${esc(chosen.text)}”
-              </blockquote>
-              <div class="text-slate-300 text-sm">Adivinhe no celular quem foi o(a) autor(a)!</div>
+              <div class="my-auto space-y-4">
+                <div class="text-xs sm:text-sm text-purple-300 font-bold uppercase">Sabia que alguém nesta sala confessou que...</div>
+                <blockquote class="font-display font-black text-amber-200 bg-slate-950/75 p-5 sm:p-7 rounded-3xl border border-amber-400/30" style="font-size:clamp(1.4rem, 3vw, 2.5rem)">
+                  “${esc(chosen.text)}”
+                </blockquote>
+                <div class="text-slate-300 text-sm">Adivinhe no celular quem foi o(a) autor(a)!</div>
+              </div>
+              <div></div>
             </div>
-            <div id="host-live-status" class="glass rounded-2xl p-4 text-center"></div>
+            <div id="host-live-status" class="glass rounded-2xl px-4 py-2.5 text-center shrink-0"></div>
           </div>
         `;
         AudioEngine.playReveal();
@@ -1863,10 +1919,8 @@
           }
         });
 
-        let disguiseBonus = false;
         if (!winners.length && author) {
           author.score += 600;
-          disguiseBonus = true;
         }
         if (this.state.isCoop) {
           this.state.coopMaxPossible += 700;
@@ -1878,24 +1932,26 @@
         this.broadcastState();
 
         document.getElementById('host-main').innerHTML = `
-          <div class="glass rounded-3xl p-6 sm:p-8 max-w-3xl w-full text-center space-y-5 animate-pop">
-            <div class="text-xs uppercase tracking-widest text-purple-300 font-bold">🕵️ A VERDADE VEIO À TONA!</div>
-            <div class="text-slate-300 italic text-base">“${esc(chosen.text)}”</div>
+          <div class="glass rounded-3xl p-5 sm:p-7 max-w-3xl w-full max-h-full flex flex-col justify-between text-center gap-3 animate-pop overflow-hidden">
+            <div class="space-y-1 shrink-0">
+              <div class="text-xs uppercase tracking-widest text-purple-300 font-bold">🕵️ A VERDADE VEIO À TONA!</div>
+              <div class="text-slate-300 italic text-sm sm:text-base">“${esc(chosen.text)}”</div>
+            </div>
             ${author ? `
-              <div class="flex flex-col items-center gap-3 py-2">
-                <img src="${esc(author.avatarImg)}" class="w-28 h-28 sm:w-32 sm:h-32 rounded-3xl object-cover border-4 border-amber-400 shadow-2xl" />
+              <div class="flex flex-col items-center gap-2 my-auto">
+                <img src="${esc(author.avatarImg)}" class="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl object-cover border-4 border-amber-400 shadow-2xl" />
                 <div class="font-display text-3xl sm:text-4xl font-black text-amber-300">FOI ${esc(author.name.toUpperCase())}! 😱</div>
               </div>
             ` : ''}
             ${winners.length ? `
-              <div class="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-400/35">
-                <div class="text-xs font-bold uppercase text-emerald-300 mb-2">Acertaram na mosca:</div>
-                <div class="flex flex-wrap justify-center gap-2">
-                  ${winners.map(w => `<span class="px-3 py-1 rounded-full bg-emerald-500/25 text-emerald-100 text-xs font-bold">${esc(w.player?.name)} +${w.pts} ${w.joker ? '🃏2x' : ''}</span>`).join('')}
+              <div class="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 shrink-0">
+                <div class="text-xs font-bold uppercase text-emerald-300 mb-1.5">Acertaram na mosca:</div>
+                <div class="flex flex-wrap justify-center gap-1.5">
+                  ${winners.map(w => `<span class="px-2.5 py-1 rounded-full bg-emerald-500/25 text-emerald-100 text-xs font-bold">${esc(w.player?.name)} +${w.pts} ${w.joker ? '🃏2x' : ''}</span>`).join('')}
                 </div>
               </div>
             ` : `
-              <div class="p-4 rounded-2xl bg-amber-500/15 border border-amber-400/40 text-amber-200 font-bold text-sm">
+              <div class="p-3 rounded-2xl bg-amber-500/15 border border-amber-400/40 text-amber-200 font-bold text-sm shrink-0">
                 🎭 Ninguém acertou! ${esc(author?.name || '')} ganhou +600 pts de Mestre do Disfarce!
               </div>
             `}
@@ -1915,22 +1971,23 @@
         this.state.submissions = {};
 
         document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-4xl space-y-5 animate-pop">
-            <div class="glass rounded-3xl p-6 sm:p-8 text-center space-y-4">
-              <div class="flex items-center justify-between">
+          <div class="w-full h-full max-w-4xl flex flex-col justify-between gap-3 animate-pop min-h-0">
+            <div class="glass rounded-3xl p-5 sm:p-7 text-center flex-1 min-h-0 flex flex-col justify-between">
+              <div class="flex items-center justify-between shrink-0">
                 <span class="px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-200 text-xs font-bold">💬 NA BERLINDA</span>
                 <div class="flex items-center gap-3">
-                  <span id="host-timer-num" class="font-mono text-3xl font-black text-amber-300">35s</span>
+                  <span id="host-timer-num" class="font-mono text-2xl sm:text-3xl font-black text-amber-300">35s</span>
                   <button onclick="HostEngine.skipTimer()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">⏭️ Encerrar</button>
                 </div>
               </div>
-              <div class="flex flex-col items-center gap-2">
-                <img src="${esc(target.avatarImg)}" class="w-24 h-24 rounded-3xl object-cover border-4 border-sky-400 shadow-xl" />
+              <div class="my-auto space-y-3">
+                <img src="${esc(target.avatarImg)}" class="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl object-cover mx-auto border-4 border-sky-400 shadow-xl" />
                 <div class="text-xs font-bold uppercase text-sky-300">${esc(target.name)} está na berlinda!</div>
+                <h2 class="font-display font-black text-white leading-tight" style="font-size:clamp(1.5rem, 3.2vw, 2.7rem)">${esc(this.state.currentPrompt)}</h2>
               </div>
-              <h2 class="font-display text-2xl sm:text-4xl font-black text-white">${esc(this.state.currentPrompt)}</h2>
+              <div></div>
             </div>
-            <div id="host-live-status" class="glass rounded-2xl p-4 text-center"></div>
+            <div id="host-live-status" class="glass rounded-2xl px-4 py-2.5 text-center shrink-0"></div>
           </div>
         `;
         this.updateLiveCounterUI();
@@ -1955,27 +2012,29 @@
         this.state.voteMap = {};
         entries.forEach(e => { this.state.voteMap[e.id] = e; });
 
+        const cols = entries.length > 4 ? 'grid-cols-2 lg:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2';
+
         document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-5xl space-y-5 animate-pop">
-            <div class="glass rounded-3xl p-6 sm:p-8 text-center space-y-5">
-              <div class="flex items-center justify-between">
+          <div class="w-full h-full max-w-6xl flex flex-col justify-between gap-3 animate-pop min-h-0">
+            <div class="glass rounded-3xl p-5 sm:p-6 text-center flex-1 min-h-0 flex flex-col justify-between gap-3 overflow-hidden">
+              <div class="flex items-center justify-between shrink-0">
                 <span class="px-3 py-1 rounded-full bg-sky-500/25 text-sky-200 text-xs font-bold">💬 VOTE NA MELHOR RESPOSTA</span>
                 <div class="flex items-center gap-3">
-                  <span id="host-timer-num" class="font-mono text-3xl font-black text-amber-300">25s</span>
+                  <span id="host-timer-num" class="font-mono text-2xl sm:text-3xl font-black text-amber-300">25s</span>
                   <button onclick="HostEngine.skipTimer()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">⏭️ Encerrar</button>
                 </div>
               </div>
-              <h2 class="font-display text-2xl sm:text-3xl font-black text-white">${esc(this.state.currentPrompt)}</h2>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
+              <h2 class="font-display font-black text-white leading-tight shrink-0" style="font-size:clamp(1.25rem, 2.5vw, 2.1rem)">${esc(this.state.currentPrompt)}</h2>
+              <div class="grid ${cols} gap-2.5 text-left content-center flex-1 min-h-0">
                 ${entries.map((e, i) => `
-                  <div class="p-4 rounded-2xl bg-slate-900/80 border border-white/15 flex items-center gap-3">
-                    <span class="w-8 h-8 rounded-xl bg-amber-400 text-slate-950 font-black flex items-center justify-center shrink-0">${i + 1}</span>
-                    <span class="font-bold text-white text-base sm:text-lg">${esc(e.label)}</span>
+                  <div class="p-3.5 rounded-2xl bg-slate-900/80 border border-white/15 flex items-center gap-3">
+                    <span class="w-7 h-7 rounded-xl bg-amber-400 text-slate-950 font-black flex items-center justify-center shrink-0 text-sm">${i + 1}</span>
+                    <span class="font-bold text-white text-sm sm:text-base leading-snug">${esc(e.label)}</span>
                   </div>
                 `).join('')}
               </div>
             </div>
-            <div id="host-live-status" class="glass rounded-2xl p-4 text-center"></div>
+            <div id="host-live-status" class="glass rounded-2xl px-4 py-2.5 text-center shrink-0"></div>
           </div>
         `;
         AudioEngine.playReveal();
@@ -1985,31 +2044,34 @@
         this.startCountdown(25, () => this.evaluateConsensusVotes('word'));
       },
 
-      /* ---------- MODO 5: DESENHO NA FOTO ---------- */
+      /* ---------- MODO 5: DESENHO LIVRE (FOLHA LIMPA) ---------- */
       startDrawSubmit() {
         const players = Object.values(this.players);
         const target = players[Math.floor(Math.random() * players.length)];
         this.state.targetPlayerId = target.id;
         this.state.phase = 'DRAW_SUBMIT';
         this.state.currentPrompt = this.state.currentItem.text.replace(/\[NOME\]/g, target.name);
-        this.state.currentBaseImg = target.avatarImg;
+        this.state.currentBaseImg = null; // Folha branca limpa — sem foto atrapalhando!
         this.state.submissions = {};
 
         document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-4xl space-y-5 animate-pop">
-            <div class="glass rounded-3xl p-6 sm:p-8 text-center space-y-4">
-              <div class="flex items-center justify-between">
-                <span class="px-3 py-1 rounded-full bg-pink-500/20 border border-pink-400/40 text-pink-200 text-xs font-bold">🎨 DESENHO NA FOTO</span>
+          <div class="w-full h-full max-w-4xl flex flex-col justify-between gap-3 animate-pop min-h-0">
+            <div class="glass rounded-3xl p-5 sm:p-7 text-center flex-1 min-h-0 flex flex-col justify-between">
+              <div class="flex items-center justify-between shrink-0">
+                <span class="px-3 py-1 rounded-full bg-pink-500/20 border border-pink-400/40 text-pink-200 text-xs font-bold">🎨 DESENHO LIVRE</span>
                 <div class="flex items-center gap-3">
-                  <span id="host-timer-num" class="font-mono text-3xl font-black text-amber-300">45s</span>
+                  <span id="host-timer-num" class="font-mono text-2xl sm:text-3xl font-black text-amber-300">45s</span>
                   <button onclick="HostEngine.skipTimer()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">⏭️ Encerrar</button>
                 </div>
               </div>
-              <img src="${esc(target.avatarImg)}" class="w-24 h-24 rounded-3xl object-cover mx-auto border-4 border-pink-400 shadow-xl" />
-              <h2 class="font-display text-2xl sm:text-4xl font-black text-white">${esc(this.state.currentPrompt)}</h2>
-              <p class="text-slate-300 text-sm">Usem os pincéis e adesivos no celular para criar uma obra de arte!</p>
+              <div class="my-auto space-y-3">
+                <img src="${esc(target.avatarImg)}" class="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl object-cover mx-auto border-4 border-pink-400 shadow-xl" />
+                <h2 class="font-display font-black text-white leading-tight" style="font-size:clamp(1.4rem, 3vw, 2.6rem)">${esc(this.state.currentPrompt)}</h2>
+                <p class="text-slate-300 text-sm">Desenhem livremente no quadro branco do celular com canetas e adesivos!</p>
+              </div>
+              <div></div>
             </div>
-            <div id="host-live-status" class="glass rounded-2xl p-4 text-center"></div>
+            <div id="host-live-status" class="glass rounded-2xl px-4 py-2.5 text-center shrink-0"></div>
           </div>
         `;
         this.updateLiveCounterUI();
@@ -2025,20 +2087,23 @@
         this.state.submissions = {};
 
         document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-4xl space-y-5 animate-pop">
-            <div class="glass rounded-3xl p-6 sm:p-8 text-center space-y-4">
-              <div class="flex items-center justify-between">
+          <div class="w-full h-full max-w-4xl flex flex-col justify-between gap-3 animate-pop min-h-0">
+            <div class="glass rounded-3xl p-5 sm:p-7 text-center flex-1 min-h-0 flex flex-col justify-between">
+              <div class="flex items-center justify-between shrink-0">
                 <span class="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-bold">📸 DESAFIO DE CARETA</span>
                 <div class="flex items-center gap-3">
-                  <span id="host-timer-num" class="font-mono text-3xl font-black text-amber-300">35s</span>
+                  <span id="host-timer-num" class="font-mono text-2xl sm:text-3xl font-black text-amber-300">35s</span>
                   <button onclick="HostEngine.skipTimer()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">⏭️ Encerrar</button>
                 </div>
               </div>
-              <div class="text-5xl">🤪📸</div>
-              <h2 class="font-display text-2xl sm:text-4xl font-black text-white">${esc(this.state.currentPrompt)}</h2>
-              <p class="text-slate-300 text-sm">Caprichem na careta pelo celular!</p>
+              <div class="my-auto space-y-3">
+                <div class="text-5xl">🤪📸</div>
+                <h2 class="font-display font-black text-white leading-tight" style="font-size:clamp(1.4rem, 3vw, 2.6rem)">${esc(this.state.currentPrompt)}</h2>
+                <p class="text-slate-300 text-sm">Caprichem na careta pelo celular!</p>
+              </div>
+              <div></div>
             </div>
-            <div id="host-live-status" class="glass rounded-2xl p-4 text-center"></div>
+            <div id="host-live-status" class="glass rounded-2xl px-4 py-2.5 text-center shrink-0"></div>
           </div>
         `;
         this.updateLiveCounterUI();
@@ -2062,7 +2127,7 @@
             id: workId,
             targetId: p.id,
             prompt: pr,
-            currentImg: p.avatarImg,
+            currentImg: null, // Etapa 1 começa na folha branca limpa!
             contributors: []
           };
           this.state.finaleAssignments[p.id] = workId;
@@ -2086,21 +2151,24 @@
         }
 
         document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-4xl space-y-5 animate-pop">
-            <div class="glass rounded-3xl p-6 sm:p-9 text-center space-y-4 border-2 border-amber-400/50">
-              <div class="flex items-center justify-between">
+          <div class="w-full h-full max-w-4xl flex flex-col justify-between gap-3 animate-pop min-h-0">
+            <div class="glass rounded-3xl p-5 sm:p-8 text-center flex-1 min-h-0 flex flex-col justify-between border-2 border-amber-400/50">
+              <div class="flex items-center justify-between shrink-0">
                 <span class="px-3 py-1 rounded-full bg-amber-400/25 text-amber-200 text-xs font-bold">🏆 GRAND FINALE • ETAPA ${stage}/2</span>
                 <div class="flex items-center gap-3">
-                  <span id="host-timer-num" class="font-mono text-3xl font-black text-amber-300">${stage === 1 ? 30 : 25}s</span>
+                  <span id="host-timer-num" class="font-mono text-2xl sm:text-3xl font-black text-amber-300">${stage === 1 ? 30 : 25}s</span>
                   <button onclick="HostEngine.skipTimer()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">⏭️ Encerrar</button>
                 </div>
               </div>
-              <div class="text-5xl">${stage === 1 ? '🎨🔥' : '😈🔄'}</div>
-              <h2 class="font-display text-3xl sm:text-4xl font-black text-amber-300">
-                ${stage === 1 ? 'Comecem a transformar a foto no celular!' : 'TROCOU! Agora termine (ou sabote) o desenho do colega!'}
-              </h2>
+              <div class="my-auto space-y-3">
+                <div class="text-5xl">${stage === 1 ? '🎨🔥' : '😈🔄'}</div>
+                <h2 class="font-display font-black text-amber-300 leading-tight" style="font-size:clamp(1.5rem, 3.2vw, 2.7rem)">
+                  ${stage === 1 ? 'Comecem o desenho no quadro branco do celular!' : 'TROCOU! Agora termine (ou sabote) o desenho do colega!'}
+                </h2>
+              </div>
+              <div></div>
             </div>
-            <div id="host-live-status" class="glass rounded-2xl p-4 text-center"></div>
+            <div id="host-live-status" class="glass rounded-2xl px-4 py-2.5 text-center shrink-0"></div>
           </div>
         `;
         this.updateLiveCounterUI();
@@ -2171,29 +2239,35 @@
       },
 
       renderGalleryVoteUI(titleText, entries, seconds, onEnd) {
+        const count = entries.length;
+        const gridCols = count <= 2 ? 'grid-cols-2' : (count <= 4 ? 'grid-cols-2 lg:grid-cols-4' : (count <= 6 ? 'grid-cols-3' : 'grid-cols-4'));
+        const gridRows = count > 4 ? 'grid-rows-2' : 'grid-rows-1';
+
         document.getElementById('host-main').innerHTML = `
-          <div class="w-full max-w-6xl space-y-4 animate-pop">
-            <div class="glass rounded-3xl p-5 sm:p-6 text-center space-y-4">
-              <div class="flex items-center justify-between">
+          <div class="w-full h-full max-w-7xl flex flex-col justify-between gap-2.5 animate-pop min-h-0">
+            <div class="glass rounded-3xl p-4 sm:p-5 text-center flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
+              <div class="flex items-center justify-between shrink-0">
                 <span class="px-3 py-1 rounded-full bg-amber-400/20 text-amber-200 text-xs font-bold">${esc(titleText)}</span>
                 <div class="flex items-center gap-3">
-                  <span id="host-timer-num" class="font-mono text-3xl font-black text-amber-300">${seconds}s</span>
+                  <span id="host-timer-num" class="font-mono text-2xl sm:text-3xl font-black text-amber-300">${seconds}s</span>
                   <button onclick="HostEngine.skipTimer()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">⏭️ Encerrar</button>
                 </div>
               </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div class="grid ${gridCols} ${gridRows} gap-3 flex-1 min-h-0">
                 ${entries.map((e, i) => `
-                  <div class="p-3 rounded-2xl bg-slate-950/85 border border-white/15 flex flex-col items-center gap-2">
-                    <div class="w-full flex items-center justify-between px-1">
-                      <span class="px-2.5 py-0.5 rounded-lg bg-amber-400 text-slate-950 font-black text-xs">#${i + 1}</span>
-                      <span class="text-xs text-slate-300 font-bold truncate">${esc(e.subtitle || e.label)}</span>
+                  <div class="p-2.5 rounded-2xl bg-slate-950/85 border border-white/15 flex flex-col items-center gap-1.5 min-h-0 overflow-hidden">
+                    <div class="w-full flex items-center justify-between gap-1 px-1 shrink-0">
+                      <span class="px-2 py-0.5 rounded-lg bg-amber-400 text-slate-950 font-black text-xs">#${i + 1}</span>
+                      <span class="text-[11px] text-slate-300 font-bold truncate">${esc(e.subtitle || e.label)}</span>
                     </div>
-                    <img src="${esc(e.image)}" class="w-full h-48 sm:h-56 object-contain rounded-xl bg-slate-900" />
+                    <div class="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden rounded-xl bg-white/95">
+                      <img src="${esc(e.image)}" class="max-w-full max-h-full object-contain" />
+                    </div>
                   </div>
                 `).join('')}
               </div>
             </div>
-            <div id="host-live-status" class="glass rounded-2xl p-4 text-center"></div>
+            <div id="host-live-status" class="glass rounded-2xl px-4 py-2.5 text-center shrink-0"></div>
           </div>
         `;
         AudioEngine.playReveal();
@@ -2283,65 +2357,72 @@
         const winnerId = winningIds[0] || (ranked[0] ? ranked[0][0] : null);
         const winnerMeta = winnerId ? this.state.voteMap[winnerId] : null;
         const winnerPlayer = (modeKey === 'who' && winnerId) ? this.players[winnerId] : null;
+        const hasHighlight = Boolean(winnerPlayer || (winnerMeta && winnerMeta.image));
 
         this.broadcastState();
 
-        document.getElementById('host-main').innerHTML = `
-          <div class="glass rounded-3xl p-6 sm:p-8 max-w-4xl w-full text-center space-y-5 animate-pop">
-            <div class="inline-block px-5 py-2 rounded-2xl bg-gradient-to-r ${banner.cls} font-display font-black text-lg sm:text-2xl shadow-xl">
-              ${banner.text}
-            </div>
-            <div class="text-slate-300 text-sm sm:text-base font-semibold">${esc(this.state.currentPrompt)}</div>
-
-            ${winnerPlayer ? `
-              <div class="flex flex-col items-center gap-2 py-1">
-                <img src="${esc(winnerPlayer.avatarImg)}" class="w-28 h-28 sm:w-32 sm:h-32 rounded-3xl object-cover border-4 border-amber-400 shadow-2xl" />
-                <div class="font-display text-3xl sm:text-4xl font-black text-amber-300">${esc(winnerPlayer.name)}</div>
-              </div>
-            ` : ''}
-
-            ${winnerMeta && winnerMeta.image ? `
-              <div class="flex flex-col items-center gap-2">
-                <img src="${esc(winnerMeta.image)}" class="max-h-64 rounded-2xl border-4 border-amber-400 shadow-2xl bg-slate-950" />
-                <div class="text-sm font-bold text-amber-200">
-                  ${esc(winnerMeta.subtitle || winnerMeta.label)}
-                  ${winnerMeta.authorId && this.players[winnerMeta.authorId] ? ` • por ${esc(this.players[winnerMeta.authorId].name)}` : ''}
+        const barsHtml = ranked.map(([optId, count]) => {
+          const pct = totalVotes ? Math.round((count / totalVotes) * 100) : 0;
+          const optObj = this.state.currentOptions.find(o => o.id === optId);
+          const pObj = modeKey === 'who' ? this.players[optId] : null;
+          const label = optObj ? optObj.label : (pObj ? pObj.name : optId);
+          const voters = (votersByOpt[optId] || []).map(v => this.players[v.pid]).filter(Boolean);
+          const isWin = winningIds.includes(optId);
+          return `
+            <div class="p-2.5 rounded-2xl bg-slate-900/80 border ${isWin ? 'border-amber-400/70' : 'border-white/10'}">
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <div class="flex items-center gap-2 min-w-0">
+                  ${pObj ? `<img src="${esc(pObj.avatarImg)}" class="w-8 h-8 rounded-lg object-cover border border-amber-400/50 shrink-0" />` : ''}
+                  <span class="font-bold text-white text-xs sm:text-sm truncate">${esc(label)}</span>
                 </div>
+                <span class="font-mono font-black text-amber-300 text-xs sm:text-sm shrink-0">${count} (${pct}%)</span>
               </div>
-            ` : ''}
+              <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden mb-1.5">
+                <div class="h-full rounded-full ${isWin ? 'bg-gradient-to-r from-amber-400 to-emerald-400' : 'bg-slate-500'}" style="width:${pct}%"></div>
+              </div>
+              <div class="flex flex-wrap gap-1">
+                ${voters.map(vp => `
+                  <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-white/10 text-[10px] font-semibold text-slate-200">
+                    <img src="${esc(vp.avatarImg)}" class="w-3.5 h-3.5 rounded-full object-cover" />
+                    ${esc(vp.name)} ${pointsAwarded[vp.id] ? `<b class="text-emerald-300">+${pointsAwarded[vp.id]}</b>` : ''}
+                  </span>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        }).join('') || '<div class="text-center text-slate-400 py-4">Nenhum voto recebido nesta rodada.</div>';
 
-            <!-- Barras de votação -->
-            <div class="space-y-2.5 text-left max-w-2xl mx-auto">
-              ${ranked.map(([optId, count]) => {
-                const pct = totalVotes ? Math.round((count / totalVotes) * 100) : 0;
-                const optObj = this.state.currentOptions.find(o => o.id === optId);
-                const pObj = modeKey === 'who' ? this.players[optId] : null;
-                const label = optObj ? optObj.label : (pObj ? pObj.name : optId);
-                const voters = (votersByOpt[optId] || []).map(v => this.players[v.pid]).filter(Boolean);
-                const isWin = winningIds.includes(optId);
-                return `
-                  <div class="p-3 rounded-2xl bg-slate-900/80 border ${isWin ? 'border-amber-400/70' : 'border-white/10'}">
-                    <div class="flex items-center justify-between gap-2 mb-1.5">
-                      <div class="flex items-center gap-2.5 min-w-0">
-                        ${pObj ? `<img src="${esc(pObj.avatarImg)}" class="w-10 h-10 rounded-xl object-cover border border-amber-400/50 shrink-0" />` : ''}
-                        <span class="font-bold text-white text-sm sm:text-base truncate">${esc(label)}</span>
-                      </div>
-                      <span class="font-mono font-black text-amber-300 shrink-0">${count} voto${count > 1 ? 's' : ''} (${pct}%)</span>
+        document.getElementById('host-main').innerHTML = `
+          <div class="glass rounded-3xl p-4 sm:p-6 max-w-6xl w-full h-full max-h-full flex flex-col justify-between text-center gap-3 animate-pop overflow-hidden">
+            <div class="space-y-1.5 shrink-0">
+              <div class="inline-block px-4 py-1.5 rounded-2xl bg-gradient-to-r ${banner.cls} font-display font-black text-base sm:text-xl shadow-xl">
+                ${banner.text}
+              </div>
+              <div class="text-slate-300 text-xs sm:text-sm font-semibold truncate">${esc(this.state.currentPrompt)}</div>
+            </div>
+
+            <div class="flex-1 min-h-0 grid ${hasHighlight ? 'grid-cols-1 md:grid-cols-12' : 'grid-cols-1'} gap-4 items-center overflow-hidden">
+              ${hasHighlight ? `
+                <div class="md:col-span-5 h-full min-h-0 flex flex-col items-center justify-center gap-2">
+                  ${winnerPlayer ? `
+                    <img src="${esc(winnerPlayer.avatarImg)}" class="w-28 h-28 sm:w-36 sm:h-36 rounded-3xl object-cover border-4 border-amber-400 shadow-2xl" />
+                    <div class="font-display text-2xl sm:text-4xl font-black text-amber-300">${esc(winnerPlayer.name)}</div>
+                  ` : ''}
+                  ${winnerMeta && winnerMeta.image ? `
+                    <div class="flex-1 min-h-0 w-full flex items-center justify-center">
+                      <img src="${esc(winnerMeta.image)}" class="max-h-full max-w-full object-contain rounded-2xl border-4 border-amber-400 shadow-2xl bg-white" />
                     </div>
-                    <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden mb-2">
-                      <div class="h-full rounded-full ${isWin ? 'bg-gradient-to-r from-amber-400 to-emerald-400' : 'bg-slate-500'}" style="width:${pct}%"></div>
+                    <div class="text-xs sm:text-sm font-bold text-amber-200 shrink-0">
+                      ${esc(winnerMeta.subtitle || winnerMeta.label)}
+                      ${winnerMeta.authorId && this.players[winnerMeta.authorId] ? ` • por ${esc(this.players[winnerMeta.authorId].name)}` : ''}
                     </div>
-                    <div class="flex flex-wrap gap-1.5">
-                      ${voters.map(vp => `
-                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 text-[11px] font-semibold text-slate-200">
-                          <img src="${esc(vp.avatarImg)}" class="w-4 h-4 rounded-full object-cover" />
-                          ${esc(vp.name)} ${pointsAwarded[vp.id] ? `<b class="text-emerald-300">+${pointsAwarded[vp.id]}</b>` : ''}
-                        </span>
-                      `).join('')}
-                    </div>
-                  </div>
-                `;
-              }).join('') || '<div class="text-center text-slate-400 py-4">Nenhum voto recebido nesta rodada.</div>'}
+                  ` : ''}
+                </div>
+              ` : ''}
+
+              <div class="${hasHighlight ? 'md:col-span-7' : 'max-w-3xl w-full mx-auto'} grid ${ranked.length > 4 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-2 text-left max-h-full overflow-y-auto pr-1">
+                ${barsHtml}
+              </div>
             </div>
 
             ${this.renderAutoFooter(this.state.roundNumber >= this.state.roundQueue.length ? 'Ver Pódio Final 🏆' : 'Ver Placar 📊')}
@@ -2364,7 +2445,7 @@
         if (this.state.isCoop) {
           const pct = this.state.coopMaxPossible ? Math.round((this.state.coopScore / this.state.coopMaxPossible) * 100) : 100;
           document.getElementById('host-main').innerHTML = `
-            <div class="glass rounded-3xl p-8 max-w-2xl w-full text-center space-y-5 animate-pop">
+            <div class="glass rounded-3xl p-6 max-w-2xl w-full max-h-full flex flex-col justify-between text-center gap-4 animate-pop">
               <div class="text-xs uppercase tracking-widest text-pink-300 font-bold">💘 MODO COOPERATIVO — SINTONIA</div>
               <div class="flex justify-center gap-6">
                 ${sorted.map(p => `
@@ -2382,24 +2463,25 @@
             </div>
           `;
         } else {
+          const cols = sorted.length > 4 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1';
           document.getElementById('host-main').innerHTML = `
-            <div class="glass rounded-3xl p-6 sm:p-8 max-w-3xl w-full space-y-5 animate-pop">
-              <div class="text-center">
+            <div class="glass rounded-3xl p-5 sm:p-6 max-w-4xl w-full h-full max-h-full flex flex-col justify-between gap-3 animate-pop overflow-hidden">
+              <div class="text-center shrink-0">
                 <div class="text-xs uppercase tracking-widest text-amber-300 font-bold">📊 Placar Geral</div>
-                <h2 class="font-display text-3xl font-black text-white">Após Rodada ${this.state.roundNumber} de ${this.state.roundQueue.length}</h2>
+                <h2 class="font-display text-2xl sm:text-3xl font-black text-white">Após Rodada ${this.state.roundNumber} de ${this.state.roundQueue.length}</h2>
               </div>
-              <div class="space-y-2.5">
+              <div class="grid ${cols} gap-2.5 content-center flex-1 min-h-0 overflow-y-auto pr-1">
                 ${sorted.map((p, i) => `
-                  <div class="p-3 rounded-2xl flex items-center justify-between gap-3 ${i === 0 ? 'bg-amber-400/20 border-2 border-amber-400' : 'bg-slate-900/75 border border-white/10'}">
-                    <div class="flex items-center gap-3 min-w-0">
-                      <span class="font-display text-2xl font-black w-8 text-center ${i === 0 ? 'text-amber-300' : 'text-slate-400'}">${i === 0 ? '👑' : '#' + (i + 1)}</span>
-                      <img src="${esc(p.avatarImg)}" class="w-14 h-14 rounded-2xl object-cover border-2 border-white/20 shrink-0" />
+                  <div class="p-2.5 sm:p-3 rounded-2xl flex items-center justify-between gap-3 ${i === 0 ? 'bg-amber-400/20 border-2 border-amber-400' : 'bg-slate-900/75 border border-white/10'}">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <span class="font-display text-xl sm:text-2xl font-black w-7 text-center ${i === 0 ? 'text-amber-300' : 'text-slate-400'}">${i === 0 ? '👑' : '#' + (i + 1)}</span>
+                      <img src="${esc(p.avatarImg)}" class="w-11 h-11 sm:w-12 sm:h-12 rounded-xl object-cover border-2 border-white/20 shrink-0" />
                       <div class="min-w-0">
-                        <div class="font-bold text-white text-base sm:text-lg truncate">${esc(p.name)}</div>
-                        <div class="text-xs text-slate-400">🃏 ${p.jokers ?? 0} coringas restantes</div>
+                        <div class="font-bold text-white text-sm sm:text-base truncate">${esc(p.name)}</div>
+                        <div class="text-[11px] text-slate-400">🃏 ${p.jokers ?? 0} coringas</div>
                       </div>
                     </div>
-                    <div class="font-display text-2xl sm:text-3xl font-black text-amber-300 shrink-0">${p.score || 0} <span class="text-xs text-slate-400">pts</span></div>
+                    <div class="font-display text-xl sm:text-2xl font-black text-amber-300 shrink-0">${p.score || 0} <span class="text-xs text-slate-400">pts</span></div>
                   </div>
                 `).join('')}
               </div>
@@ -2425,37 +2507,37 @@
 
         document.getElementById('host-header-status').textContent = '🏆 Fim de Jogo!';
         document.getElementById('host-main').innerHTML = `
-          <div class="glass rounded-3xl p-6 sm:p-10 max-w-4xl w-full text-center space-y-6 animate-pop border-2 border-amber-400/50">
-            <div class="text-xs uppercase tracking-widest text-amber-300 font-bold">🎄 FIM DA PARTIDA DE NATAL 🏆</div>
+          <div class="glass rounded-3xl p-5 sm:p-7 max-w-4xl w-full h-full max-h-full flex flex-col justify-between text-center gap-4 animate-pop border-2 border-amber-400/50 overflow-hidden">
+            <div class="text-xs uppercase tracking-widest text-amber-300 font-bold shrink-0">🎄 FIM DA PARTIDA DE NATAL 🏆</div>
             ${champ ? `
-              <div class="flex flex-col items-center gap-3">
-                <div class="text-5xl">👑</div>
-                <img src="${esc(champ.avatarImg)}" class="w-32 h-32 sm:w-36 sm:h-36 rounded-3xl object-cover border-4 border-amber-400 shadow-2xl" />
-                <h2 class="font-display text-4xl sm:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-rose-400">
+              <div class="flex flex-col items-center gap-2 shrink-0">
+                <div class="text-4xl">👑</div>
+                <img src="${esc(champ.avatarImg)}" class="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl object-cover border-4 border-amber-400 shadow-2xl" />
+                <h2 class="font-display text-3xl sm:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-rose-400">
                   ${esc(champ.name)} VENCEU!
                 </h2>
-                <div class="font-display text-2xl font-extrabold text-emerald-300">${champ.score || 0} pontos</div>
+                <div class="font-display text-xl font-extrabold text-emerald-300">${champ.score || 0} pontos</div>
               </div>
             ` : ''}
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-2xl mx-auto text-left">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-w-2xl w-full mx-auto text-left flex-1 min-h-0 content-center overflow-y-auto">
               ${sorted.map((p, i) => `
-                <div class="p-3 rounded-2xl bg-slate-900/80 border border-white/10 flex items-center justify-between">
-                  <div class="flex items-center gap-2.5 min-w-0">
-                    <span class="font-black text-lg text-amber-300 w-7">${['🥇', '🥈', '🥉'][i] || '#' + (i + 1)}</span>
-                    <img src="${esc(p.avatarImg)}" class="w-12 h-12 rounded-xl object-cover" />
-                    <span class="font-bold text-white truncate">${esc(p.name)}</span>
+                <div class="p-2.5 rounded-2xl bg-slate-900/80 border border-white/10 flex items-center justify-between">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="font-black text-base text-amber-300 w-6">${['🥇', '🥈', '🥉'][i] || '#' + (i + 1)}</span>
+                    <img src="${esc(p.avatarImg)}" class="w-10 h-10 rounded-xl object-cover" />
+                    <span class="font-bold text-white text-sm truncate">${esc(p.name)}</span>
                   </div>
-                  <span class="font-display font-black text-amber-300">${p.score || 0} pts</span>
+                  <span class="font-display font-black text-amber-300 text-sm">${p.score || 0} pts</span>
                 </div>
               `).join('')}
             </div>
 
-            <div class="flex flex-wrap justify-center gap-3 pt-2">
-              <button onclick="HostEngine.playAgain()" class="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-display font-black text-base shadow-lg">
-                🔄 Jogar Novamente (Mesma Sala)
+            <div class="flex flex-wrap justify-center gap-3 shrink-0">
+              <button onclick="HostEngine.playAgain()" class="px-5 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-display font-black text-sm sm:text-base shadow-lg">
+                🔄 Jogar Novamente
               </button>
-              <button onclick="HostEngine.state.phase='LOBBY'; HostEngine.renderLobby(Boolean(NetworkLayer.mqttReady)); HostEngine.broadcastState();" class="px-5 py-3.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-base">
+              <button onclick="HostEngine.state.phase='LOBBY'; HostEngine.renderLobby(Boolean(NetworkLayer.mqttReady)); HostEngine.broadcastState();" class="px-5 py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm sm:text-base">
                 ⚙️ Voltar ao Lobby
               </button>
             </div>
@@ -2716,8 +2798,8 @@
     drawBaseImg: null,
     drawing: false,
     lastPt: null,
-    drawColor: '#FACC15',
-    drawSize: 8,
+    drawColor: '#0F172A',
+    drawSize: 7,
     drawHistory: [],
     lastState: null,
 
@@ -2755,7 +2837,7 @@
       clearInterval(this.keepaliveTimer);
       this.hasJoined = false;
       switchView('view-client');
-
+      setViewportFit('view-client', false);
       const profile = this.loadProfile();
       this.playerId = profile.playerId;
       const defaultAvatar = profile.avatarImg || AvatarEngine.generatePresetAvatar(Math.floor(Math.random() * AvatarEngine.PRESETS.length));
@@ -3040,6 +3122,7 @@
 
     renderWaiting(text) {
       this.stopCamera();
+      setViewportFit('view-client', true);
       document.getElementById('client-main').innerHTML = `
         <div class="glass rounded-3xl p-8 text-center space-y-3 animate-pop">
           <div class="text-5xl">🎄</div>
@@ -3064,6 +3147,7 @@
     },
 
     renderByState(st) {
+      setViewportFit('view-client', true);
       if (st.phase === 'LOBBY') {
         this.renderWaiting('Na sala! Aguardando o anfitrião iniciar...');
         return;
@@ -3091,22 +3175,23 @@
 
       if (['WHO_VOTE', 'POLL_VOTE', 'CONFESSION_VOTE', 'WORD_VOTE', 'DRAW_VOTE', 'PHOTO_VOTE', 'FINALE_VOTE'].includes(st.phase)) {
         const opts = st.options || [];
+        const useTwoCols = opts.length >= 4 && st.phase !== 'WORD_VOTE';
         document.getElementById('client-main').innerHTML = `
-          <div class="glass rounded-3xl p-4 sm:p-5 space-y-4 animate-pop">
-            <div class="text-sm text-amber-300 font-bold text-center leading-snug">${esc(st.prompt || 'Vote agora!')}</div>
-            <div class="grid grid-cols-1 gap-2.5">
+          <div class="glass rounded-3xl p-3.5 sm:p-4 h-full max-h-full flex flex-col justify-between gap-3 animate-pop overflow-hidden">
+            <div class="text-sm text-amber-300 font-bold text-center leading-snug shrink-0">${esc(st.prompt || 'Vote agora!')}</div>
+            <div class="grid ${useTwoCols ? 'grid-cols-2' : 'grid-cols-1'} gap-2 flex-1 min-h-0 content-center overflow-y-auto pr-0.5">
               ${opts.map(o => {
                 const av = o.playerId && this.roster[o.playerId] ? this.roster[o.playerId].avatarImg : null;
                 return `
-                  <button onclick="ClientUI.sendVote('${esc(o.id)}')" class="w-full p-3 rounded-2xl bg-white/10 hover:bg-emerald-500 hover:text-slate-950 border border-white/15 font-bold text-base transition active:scale-95 flex items-center gap-3 text-left">
-                    ${av ? `<img src="${esc(av)}" class="w-12 h-12 rounded-xl object-cover border border-amber-400/60 shrink-0" />` : ''}
-                    <span class="flex-1 leading-tight">${esc(o.label)}</span>
+                  <button onclick="ClientUI.sendVote('${esc(o.id)}')" class="w-full p-2.5 rounded-2xl bg-white/10 hover:bg-emerald-500 hover:text-slate-950 border border-white/15 font-bold ${useTwoCols ? 'text-xs sm:text-sm flex-col text-center' : 'text-sm sm:text-base text-left'} transition active:scale-95 flex items-center justify-center gap-2">
+                    ${av ? `<img src="${esc(av)}" class="${useTwoCols ? 'w-12 h-12' : 'w-11 h-11'} rounded-xl object-cover border border-amber-400/60 shrink-0" />` : ''}
+                    <span class="${useTwoCols ? 'w-full truncate' : 'flex-1'} leading-tight">${esc(o.label)}</span>
                   </button>
                 `;
               }).join('')}
             </div>
             ${st.canJoker ? `
-              <button id="btn-client-joker" onclick="ClientUI.toggleJoker()" class="w-full py-2.5 rounded-2xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-300 font-bold text-xs transition">
+              <button id="btn-client-joker" onclick="ClientUI.toggleJoker()" class="w-full py-2.5 rounded-2xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-300 font-bold text-xs transition shrink-0">
                 🃏 Ativar Carta Coringa (2x Pontos neste voto)
               </button>
             ` : ''}
@@ -3117,44 +3202,62 @@
 
       if (st.phase === 'CONFESSION_SUBMIT' || st.phase === 'WORD_SUBMIT') {
         document.getElementById('client-main').innerHTML = `
-          <div class="glass rounded-3xl p-5 space-y-4 animate-pop">
+          <div class="glass rounded-3xl p-4 sm:p-5 space-y-3 animate-pop">
             <div class="text-xs uppercase tracking-wider text-amber-300 font-bold text-center">
               ${st.phase === 'CONFESSION_SUBMIT' ? '🤫 Sua Confissão Secreta' : '💬 Complete a Frase'}
             </div>
-            <div class="font-display text-lg font-bold text-white text-center">${esc(st.prompt || '')}</div>
-            <textarea id="client-text-input" rows="3" maxlength="160" placeholder="Capriche na resposta..." class="w-full p-3.5 rounded-2xl bg-slate-900 border border-white/15 text-white text-base focus:outline-none focus:border-amber-400"></textarea>
-            <button onclick="ClientUI.submitText()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950 font-black text-base active:scale-95 transition">Enviar 🚀</button>
+            <div class="font-display text-base sm:text-lg font-bold text-white text-center leading-snug">${esc(st.prompt || '')}</div>
+            <textarea id="client-text-input" rows="3" maxlength="160" placeholder="Capriche na resposta..." class="w-full p-3 rounded-2xl bg-slate-900 border border-white/15 text-white text-base focus:outline-none focus:border-amber-400"></textarea>
+            <button onclick="ClientUI.submitText()" class="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950 font-black text-base active:scale-95 transition">Enviar 🚀</button>
           </div>
         `;
         return;
       }
 
       if (st.phase === 'DRAW_SUBMIT' || st.phase === 'FINALE_DRAW') {
+        const refChip = st.targetInfo ? `
+          <div class="flex items-center gap-2 px-2.5 py-1 rounded-xl bg-white/5 border border-white/10 shrink-0">
+            <img src="${esc(st.targetInfo.avatarImg)}" class="w-7 h-7 rounded-lg object-cover border border-amber-400/70 shrink-0" />
+            <div class="text-xs text-amber-300 font-bold leading-tight text-left line-clamp-2">${esc(st.prompt || 'Desenhe no quadro!')}</div>
+          </div>
+        ` : `<div class="text-xs text-amber-300 font-bold text-center leading-tight shrink-0">${esc(st.prompt || 'Desenhe no quadro!')}</div>`;
+
         document.getElementById('client-main').innerHTML = `
-          <div class="glass rounded-3xl p-3.5 space-y-3 animate-pop">
-            <div class="text-xs sm:text-sm text-amber-300 font-bold text-center">${esc(st.prompt || 'Rabiske na tela!')}</div>
-            <canvas id="draw-canvas" width="${AvatarEngine.DRAW_W}" height="${AvatarEngine.DRAW_H}" class="w-full rounded-2xl bg-slate-950 border-2 border-white/20 shadow-inner"></canvas>
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex gap-1.5">
-                ${['#F43F5E', '#FACC15', '#34D399', '#38BDF8', '#A855F7', '#FFFFFF', '#000000'].map(col => `
-                  <button onclick="ClientUI.drawColor='${col}'" class="w-7 h-7 rounded-full border-2 border-white/60 active:scale-90" style="background:${col}"></button>
+          <div class="glass rounded-3xl p-3 h-full max-h-full flex flex-col justify-between gap-2 animate-pop overflow-hidden">
+            ${refChip}
+
+            <!-- Área elástica que redimensiona o canvas 4:3 para caber sem scroll -->
+            <div id="draw-canvas-wrap" class="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
+              <canvas id="draw-canvas" width="${AvatarEngine.DRAW_W}" height="${AvatarEngine.DRAW_H}" class="rounded-2xl bg-white border-2 border-white/30 shadow-inner block"></canvas>
+            </div>
+
+            <!-- Paleta de canetas + borracha + espessura -->
+            <div class="flex items-center justify-between gap-1.5 shrink-0">
+              <div class="flex items-center gap-1.5">
+                ${['#0F172A', '#E11D48', '#2563EB', '#059669', '#F59E0B', '#9333EA', '#EC4899'].map(col => `
+                  <button onclick="ClientUI.setDrawColor('${col}', this)" class="draw-color-btn w-6 h-6 rounded-full border-2 ${this.drawColor === col ? 'border-amber-300 scale-110' : 'border-white/50'} active:scale-90 transition" style="background:${col}"></button>
                 `).join('')}
+                <button onclick="ClientUI.setDrawColor('#FFFFFF', this)" title="Borracha" class="draw-color-btn px-1.5 h-6 rounded-full bg-white text-slate-900 border-2 border-slate-300 text-[11px] font-black active:scale-90">🧼</button>
               </div>
               <div class="flex gap-1">
-                ${[4, 9, 16].map(sz => `
-                  <button onclick="ClientUI.drawSize=${sz}" class="px-2 py-1 rounded-lg bg-white/10 text-[11px] font-bold">${sz === 4 ? 'Fino' : sz === 9 ? 'Médio' : 'Grosso'}</button>
+                ${[4, 8, 15].map(sz => `
+                  <button onclick="ClientUI.drawSize=${sz}" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-bold">${sz === 4 ? 'P' : sz === 8 ? 'M' : 'G'}</button>
                 `).join('')}
               </div>
             </div>
-            <div class="flex items-center justify-between gap-1 overflow-x-auto py-0.5">
+
+            <!-- Adesivos -->
+            <div class="flex items-center justify-between gap-1 overflow-x-auto shrink-0">
               ${['🎅', '💩', '🔥', '👑', '🍺', '❤️', '👓', '😈'].map(em => `
-                <button onclick="ClientUI.addDrawSticker('${em}')" class="text-xl px-1.5 py-1 rounded-lg bg-white/5 hover:bg-white/15 active:scale-90">${em}</button>
+                <button onclick="ClientUI.addDrawSticker('${em}')" class="text-lg px-1.5 py-0.5 rounded-lg bg-white/5 hover:bg-white/15 active:scale-90">${em}</button>
               `).join('')}
             </div>
-            <div class="flex gap-2">
-              <button onclick="ClientUI.undoCanvas()" class="px-3 py-2.5 rounded-xl bg-white/10 text-xs font-bold">↩️ Desfazer</button>
-              <button onclick="ClientUI.clearCanvas()" class="px-3 py-2.5 rounded-xl bg-white/10 text-xs font-bold">🧹 Limpar</button>
-              <button onclick="ClientUI.submitDrawing()" class="flex-1 py-2.5 rounded-xl bg-emerald-500 text-slate-950 text-sm font-black">Enviar Obra 🎨</button>
+
+            <!-- Ações -->
+            <div class="flex gap-2 shrink-0">
+              <button onclick="ClientUI.undoCanvas()" class="px-3 py-2 rounded-xl bg-white/10 text-xs font-bold">↩️</button>
+              <button onclick="ClientUI.clearCanvas()" class="px-3 py-2 rounded-xl bg-white/10 text-xs font-bold">🧹</button>
+              <button onclick="ClientUI.submitDrawing()" class="flex-1 py-2 rounded-xl bg-emerald-500 text-slate-950 text-sm font-black">Enviar Desenho 🎨</button>
             </div>
           </div>
         `;
@@ -3164,12 +3267,18 @@
 
       if (st.phase === 'PHOTO_SUBMIT') {
         document.getElementById('client-main').innerHTML = `
-          <div class="glass rounded-3xl p-5 space-y-3 animate-pop text-center">
-            <div class="text-xs text-amber-300 font-bold uppercase">📸 Desafio de Careta</div>
-            <div class="font-display text-lg font-bold text-white">${esc(st.prompt || '')}</div>
-            <video id="photo-video" autoplay playsinline muted class="w-full rounded-2xl bg-black max-h-60 object-cover"></video>
-            <button onclick="ClientUI.captureAndSendPhoto()" class="w-full py-3.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-black">📸 Tirar e Enviar Careta</button>
-            <button onclick="ClientUI.sendFallbackCareta()" class="w-full py-2 rounded-xl bg-white/10 text-slate-300 text-xs font-bold">🤪 Sem câmera? Enviar Careta Aleatória</button>
+          <div class="glass rounded-3xl p-4 h-full max-h-full flex flex-col justify-between gap-2.5 animate-pop text-center overflow-hidden">
+            <div class="space-y-0.5 shrink-0">
+              <div class="text-[11px] text-amber-300 font-bold uppercase">📸 Desafio de Careta</div>
+              <div class="font-display text-base font-bold text-white leading-snug">${esc(st.prompt || '')}</div>
+            </div>
+            <div class="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden rounded-2xl bg-black">
+              <video id="photo-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+            </div>
+            <div class="space-y-2 shrink-0">
+              <button onclick="ClientUI.captureAndSendPhoto()" class="w-full py-3 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-black text-sm">📸 Tirar e Enviar Careta</button>
+              <button onclick="ClientUI.sendFallbackCareta()" class="w-full py-2 rounded-xl bg-white/10 text-slate-300 text-xs font-bold">🤪 Sem câmera? Enviar Careta Aleatória</button>
+            </div>
           </div>
         `;
         this.startPhotoCamera();
@@ -3177,6 +3286,30 @@
       }
 
       this.renderWaiting('Aguardando próxima rodada...');
+    },
+
+    setDrawColor(col, btnEl) {
+      this.drawColor = col;
+      document.querySelectorAll('.draw-color-btn').forEach(b => b.classList.remove('scale-110', 'ring-2', 'ring-amber-300'));
+      if (btnEl) btnEl.classList.add('scale-110', 'ring-2', 'ring-amber-300');
+    },
+
+    fitCanvasToWrapper() {
+      const wrap = document.getElementById('draw-canvas-wrap');
+      const c = document.getElementById('draw-canvas');
+      if (!wrap || !c) return;
+      const availW = wrap.clientWidth;
+      const availH = wrap.clientHeight;
+      if (!availW || !availH) return;
+      const ratio = AvatarEngine.DRAW_W / AvatarEngine.DRAW_H; // 4:3
+      let w = availW;
+      let h = w / ratio;
+      if (h > availH) {
+        h = availH;
+        w = h * ratio;
+      }
+      c.style.width = Math.floor(w) + 'px';
+      c.style.height = Math.floor(h) + 'px';
     },
 
     sendVote(choice) {
@@ -3202,15 +3335,26 @@
       this.drawCtx = ctx;
       this.drawBaseImg = baseImg || null;
       this.drawHistory = [];
+      this.drawColor = '#0F172A';
+
+      requestAnimationFrame(() => this.fitCanvasToWrapper());
+      window.onresize = () => this.fitCanvasToWrapper();
 
       const drawBg = () => {
-        ctx.fillStyle = '#1E293B';
+        // Folha branca limpa estilo quadro branco com pontinhos sutis
+        ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(0, 0, c.width, c.height);
+        ctx.fillStyle = '#E2E8F0';
+        for (let gx = 20; gx < c.width; gx += 24) {
+          for (let gy = 20; gy < c.height; gy += 24) {
+            ctx.fillRect(gx, gy, 2, 2);
+          }
+        }
+        // Só carrega imagem de fundo quando for Etapa 2 do Grand Finale (desenho do colega)
         if (this.drawBaseImg) {
           const img = new Image();
           img.onload = () => {
-            const x = (c.width - 320) / 2;
-            ctx.drawImage(img, x, 20, 320, 320);
+            ctx.drawImage(img, 0, 0, c.width, c.height);
             this.pushDrawHistory();
           };
           img.src = this.drawBaseImg;
